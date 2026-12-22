@@ -1,4 +1,4 @@
-/* 공명 엔진 공통 디자인(hxeinstein.github.io와 같은 색·테두리·글꼴). 엔진이 만드는 요소는 모두 r- 로 시작해요. */
+/* HI-Science 엔진 공통 디자인(hxeinstein.github.io와 같은 색·테두리·글꼴). 엔진이 만드는 요소는 모두 r- 로 시작해요. */
 :root {
   /* 차시 파일은 글꼴을 var(--rs-font)로만 써요. 기기마다 줄바꿈이 같아야 필기가 어긋나지 않아요. */
   --rs-font: "Pretendard Variable", "Pretendard", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", system-ui, sans-serif;
@@ -32,20 +32,43 @@
   word-break: keep-all;
 }
 html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; background: #0c1322; }
-.r-view { position: fixed; inset: 0; overflow: hidden; background: #0c1322; font-family: var(--r-font); }
+/* 두 손가락 확대와 옮기기는 엔진이 직접 해요. */
+.r-view { position: fixed; inset: 0; overflow: hidden; background: #0c1322; font-family: var(--r-font); touch-action: none; }
+.r-view.r-moving > .r-world, .r-view.r-moving > .r-ink { will-change: transform; }
+.r-view.r-soft > .r-world, .r-view.r-soft > .r-ink { transition: transform .12s linear; }
+@media (prefers-reduced-motion: reduce) { .r-view.r-soft > .r-world, .r-view.r-soft > .r-ink { transition: none; } }
+/* 차시 파일에 든 임시 넘기기와 화면 맞춤은 엔진이 대신해요. */
+#temp-nav, #ov, #viewport { display: none !important; }
 /* 무대와 양옆 여백(무대 폭의 절반씩). 확대·이동은 이 상자를 통째로 움직여요. */
 .r-world { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; }
 .r-world::before { content: ""; position: absolute; left: -800px; top: 0; width: 3200px; height: 900px; background: #e9edf2; }
 .r-view[data-paper="dark"] .r-world::before { background: #1d2740; }
-.r-stage { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; overflow: hidden; background: #fff; }
-.r-view.r-hand { touch-action: none; cursor: grab; }
+.r-stage { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; overflow: hidden; background: #fff; transform: none !important; }
+.r-view.r-hand, .r-view.r-zoomed { cursor: grab; }
 .r-view.r-hand:active { cursor: grabbing; }
 .r-stage > .r-board { background: #fff; }
 .r-view[data-paper="dark"] .r-board { background: #14213a; }
 .r-stage > .slide { position: absolute; inset: 0; display: none; contain: strict; }
 .r-stage > .slide.r-on { display: block; }
-.r-view > canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.r-view > canvas { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - var(--r-tray, 0px)); pointer-events: none; transform-origin: 0 0; }
 .r-view > canvas.r-live.r-drawing { pointer-events: auto; touch-action: none; cursor: crosshair; }
+
+/* 슬라이드 목록: 슬라이드와 단추 막대 사이의 가로 한 줄 */
+.r-tray { position: absolute; left: 0; right: 0; bottom: 0; background: #ebe4d2; border-top: var(--r-bd); user-select: none; -webkit-user-select: none; }
+.r-strip { position: relative; display: flex; gap: calc(var(--r-th) * .15); padding: 7px 24px 0; overflow: auto hidden; touch-action: pan-x; overscroll-behavior: contain; scrollbar-width: none; }
+.r-strip::-webkit-scrollbar { display: none; }
+.r-thumb { flex: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; touch-action: pan-x; }
+.r-thumb > b { display: block; text-align: center; color: var(--r-ink); font: 700 clamp(13px, calc(var(--r-th) * .24), 22px)/1.3 var(--r-font); font-variant-numeric: tabular-nums; }
+.r-frame { position: relative; display: block; width: calc(var(--r-th) * 176 / 90); height: var(--r-th); overflow: hidden; border-radius: 10px; background: #fff; }
+.r-frame::after { content: ""; position: absolute; inset: 0; border: 2px solid #b9b09a; border-radius: 10px; }
+.r-thumb[aria-current] .r-frame::after { border: 5px solid #e8473f; }
+.r-thumb[aria-current] > b { color: #c23a12; }
+.r-mini { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform: scale(var(--r-tk)); transform-origin: 0 0; pointer-events: none; text-align: start; }
+.r-mini > .slide { position: absolute; inset: 0; display: block; contain: strict; }
+.r-mini > .r-board { background: #fff; }
+.r-mini [data-step] { visibility: visible; opacity: 1; }
+.r-mini .keypop { display: none; } /* 화면을 덮는 '꼭 기억할 한 줄'은 빼요 */
+.r-mini, .r-mini * { animation: none !important; transition: none !important; }
 
 /* 글상자와 메모 */
 .r-notes { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
@@ -81,6 +104,7 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
 /* 조작판 안의 작은 화면(마우스)에서는 버튼을 줄여 한 줄에 넣어요. */
 @media (max-width: 900px) and (pointer: fine) { .r-bar { --b: 38px; } .r-bar button, .r-bar a { padding: 0 6px; } }
 .r-count { min-width: 4.2em; text-align: center; font: 600 clamp(15px, calc(26px * var(--r-s)), 26px)/1 var(--r-font); font-variant-numeric: tabular-nums; }
+.r-rate { min-width: 3em; text-align: center; font: 600 clamp(14px, calc(22px * var(--r-s)), 22px)/1 var(--r-font); font-variant-numeric: tabular-nums; }
 .r-sep { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--r-line); }
 @media (max-width: 760px) and (pointer: fine) {
   .r-bar { --b: 32px; }
@@ -103,7 +127,7 @@ button.r-chip { cursor: pointer; }
 .r-corner { position: absolute; right: 6px; top: 4px; display: flex; gap: 6px; }
 .r-corner .r-chip { position: static; }
 .r-corner .r-full { position: static; min-width: 0; height: auto; padding: 3px 10px; background: rgba(12, 19, 34, .82); font: 600 clamp(12px, calc(20px * var(--r-s)), 20px)/1.2 var(--r-font); }
-.r-joint[aria-pressed="false"] { background: var(--r-key); color: var(--r-ink); }
+.r-joint[aria-pressed="false"], .r-zoomjoint[aria-pressed="true"] { background: var(--r-key); color: var(--r-ink); }
 .r-full { position: absolute; right: 10px; bottom: 10px; min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: rgba(12, 19, 34, .7); color: #fff; font: 600 14px/1 var(--r-font); }
 /* 가로가 좁은 창에서는 아래 막대와 겹치지 않게 위로 옮겨요. */
 @media (max-aspect-ratio: 3/2) { .r-full { top: 10px; right: auto; bottom: auto; left: 10px; } }

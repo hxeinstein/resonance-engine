@@ -44,7 +44,9 @@ async function context(options = {}) {
     const p = decodeURIComponent(new URL(route.request().url()).pathname);
     if (p.endsWith('/firebase-config.js')) return route.fulfill({ contentType: TYPES['.js'], body: config });
     let file = path.join(ROOT, p.endsWith('/') ? `${p}index.html` : p);
-    if (!existsSync(file) && p.endsWith('1-1-02.html')) file = path.join(ROOT, 'resonance-sci1/lessons/1-1-01.html'); // 차시 바꾸기 시험용
+    if (!existsSync(file) && p.endsWith('1-1-02.html')) file = path.join(HERE, 'lesson-small.html'); // 차시 바꾸기 시험용
+    // 시험은 4장짜리 작은 차시로 해요. 진짜 차시로 할 때는 LESSON에 경로를 넣어요(zoom.mjs).
+    if (p.endsWith('/lessons/1-1-01.html')) file = process.env.LESSON || path.join(HERE, 'lesson-small.html');
     if (!existsSync(file)) return route.fulfill({ status: 404, body: '' });
     let body = await readFile(file);
     if (p.endsWith('/course.json')) body = String(body).replace('"18~21", "ready": false', '"18~21", "ready": true');

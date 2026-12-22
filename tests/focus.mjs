@@ -1,4 +1,4 @@
-// 공명 엔진 자동 시험(2단계): 집중 표시와 움직이는 자료 맞추기.
+// HI-Science 엔진 자동 시험(2단계): 집중 표시와 움직이는 자료 맞추기.
 // 준비는 run.mjs와 같아요. 실행: node focus.mjs
 import { check, sleep, db, authCall, context, slow, normal, current, panel, startClass, endClass, join, path, HERE, finish } from './setup.mjs';
 

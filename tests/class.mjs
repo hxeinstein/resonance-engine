@@ -1,4 +1,4 @@
-// 공명 엔진 자동 시험(1단계 추가 기능): 대기 화면, 함께보기, 여백·확대, 펜 도구, 빈 판서 장, 활동지 저장 구조.
+// HI-Science 엔진 자동 시험(1단계 추가 기능): 대기 화면, 함께보기, 여백·확대, 펜 도구, 빈 판서 장, 활동지 저장 구조.
 // 준비는 run.mjs와 같아요. 실행: node class.mjs
 import { check, sleep, db, authCall, context, slow, normal, current, inkPixels, panel, startClass, endClass, join, draw, path, HERE, finish, mkdir } from './setup.mjs';
 
@@ -33,7 +33,8 @@ await tv.getByRole('button', { name: '수업 화면 보기' }).click();
 check('대기', '수업 화면을 열면 학생도 함께 열리고 TV에 학생 정보가 없음', await until(async () => !(await kids[0].locator('.r-cover').count())) && !(await tv.locator('.r-present').count()));
 check('상태', "학생 화면 위쪽에 '선생님 따라보기 중'", (await status(kids[0])) === '선생님 따라보기 중');
 
-// ---------- 확대와 여백 ----------
+// ---------- 확대와 여백(확대 같이 보기를 켜고) ----------
+await panel.getByRole('switch', { name: /확대 같이 보기/ }).click(); await sleep(300);
 await tool('확대'); await tool('확대'); await sleep(500);
 let a = await view(tv);
 check('확대', '교사가 확대하면 학생도 같은 곳을 같은 크기로', a.z > 1.5 && near(a, await view(kids[0])), `${a.z.toFixed(2)}배`);
@@ -42,18 +43,20 @@ await tv.mouse.move(700, 300); await tv.mouse.down(); await tv.mouse.move(500, 2
 const b = await view(tv);
 check('확대', '손 도구로 옮기면 학생도 따라감', b.x > a.x + 100 && near(b, await view(kids[0])), `가로 ${a.x.toFixed(0)} → ${b.x.toFixed(0)}`);
 check('확대', '조작판의 작은 화면도 같은 곳', await until(async () => near(b, await view(await (await panel.locator('iframe').elementHandle()).contentFrame()))));
-await tool('맞춤'); await sleep(400);
+await tool('화면에 맞춤'); await sleep(400);
 check('확대', '맞춤을 누르면 모두 처음 크기로', near(await view(tv), { z: 1, x: 800, y: 450 }) && near(await view(kids[0]), { z: 1, x: 800, y: 450 }));
-for (let i = 0; i < 4; i++) await tool('축소');
-await sleep(400);
+check('여백', '1배에서는 축소가 안 눌림', await tv.getByRole('button', { name: '축소', exact: true }).isDisabled());
+const pull = async (x0, x1) => { if ((await tv.getByRole('button', { name: '손(끌어서 옮기기)' }).getAttribute('aria-pressed')) !== 'true') await tool('손(끌어서 옮기기)'); await tv.mouse.move(x0, 300); await tv.mouse.down(); await tv.mouse.move(x1, 300, { steps: 6 }); await tv.mouse.up(); await sleep(400); };
+await pull(300, 900);
 a = await view(tv);
-check('여백', '축소하면 양옆 여백이 보이고 0.5배에서 멈춤', Math.abs(a.z - 0.5) < 0.01 && near(a, await view(kids[0])));
-await tool('펜');
-await draw(tv, [60, 350, 200, 360]); await draw(tv, [1100, 350, 1230, 360]); await sleep(400);
+check('여백', '1배에서 손 도구로 끌면 여백이 나오고 학생도 같음', a.z === 1 && Math.abs(a.x - 50) < 3 && near(a, await view(kids[0])), `가로 가운데 ${a.x.toFixed(0)}`);
+await tool('펜'); await draw(tv, [60, 350, 200, 360]);
+await pull(1100, 100); await pull(1100, 900);
+await tool('펜'); await draw(tv, [1100, 350, 1230, 360]); await sleep(400);
 const xs = (await strokes('s01')).map((s) => Number(s.pts.split(',')[0]));
 check('여백', '왼쪽·오른쪽 여백에 쓴 필기가 저장되고 학생에게 보임', xs.some((x) => x < 0 && x >= -800) && xs.some((x) => x > 1600 && x <= 2400) && (await inkPixels(kids[0])) > 0, `시작 가로 ${xs.join(', ')}`);
 await shot(tv, 'margin'); await shot(kids[0], 'margin-student');
-await tool('맞춤'); await sleep(300);
+await tool('화면에 맞춤'); await sleep(300);
 
 // ---------- 펜 도구 ----------
 await tv.keyboard.press('ArrowRight'); await sleep(300);
@@ -103,17 +106,17 @@ const late = await (await context()).newPage(); await join(late, code, 3); await
 check('판서 장', '늦게 들어온 학생도 판서 장과 필기를 봄', (await current(late)) === board && (await inkPixels(late)) > 0);
 
 // ---------- 함께보기 끄기 ----------
-await panel.getByRole('switch').click();
+await panel.getByRole('switch', { name: /^함께보기/ }).click();
 await until(async () => (await status(kids[0])) === '스스로 보는 중');
 await kids[0].keyboard.press('ArrowRight'); await sleep(200);
-check('함께보기', '끄면 학생이 스스로 넘김', (await current(kids[0])) === 's03' && (await kids[0].locator('.r-bar').isVisible()) && (await current(tv)) === board && (await current(kids[1])) === board);
+check('함께보기', '끄면 학생이 스스로 넘김', (await current(kids[0])) === 's03' && (await kids[0].getByRole('button', { name: '다음 슬라이드' }).isVisible()) && (await current(tv)) === board && (await current(kids[1])) === board);
 await kids[0].locator('.slide.r-on').getByRole('button', { name: '재생' }).click(); await sleep(200);
 check('함께보기', '끄면 움직이는 자료도 직접 조작', await kids[0].evaluate(() => document.querySelector('.slide.r-on')._anim.getState().playing));
 await tv.keyboard.press('ArrowLeft'); await sleep(400);
 check('함께보기', '꺼진 동안 교사가 넘겨도 학생은 그대로', (await current(tv)) === 's02' && (await current(kids[0])) === 's03');
 await shot(kids[0], 'alone');
 await tv.locator('.r-joint').click();
-check('함께보기', '발표 화면에서 다시 켜면 모두 교사 화면으로', await until(async () => (await current(kids[0])) === 's02' && (await current(kids[1])) === 's02' && !(await kids[0].locator('.r-bar').isVisible())));
+check('함께보기', '발표 화면에서 다시 켜면 모두 교사 화면으로', await until(async () => (await current(kids[0])) === 's02' && (await current(kids[1])) === 's02' && !(await kids[0].getByRole('button', { name: '다음 슬라이드' }).isVisible())));
 
 // ---------- 규칙 ----------
 const who = (p) => p.evaluate(async () => { const { connect } = await import('/resonance-engine/engine.js'); return (await connect('student')).au.currentUser.getIdToken(); });
@@ -160,7 +163,7 @@ check('복습', '글상자와 메모도 보임', (await notes(kids[0])).length =
 await kids[0].getByRole('button', { name: '우리 반 필기' }).click(); await sleep(200);
 check('복습', '우리 반 필기를 끄면 판서 장도 빠짐', (await kids[0].locator('.r-count').innerText()).endsWith('/ 4'));
 const left = await get('session');
-check('저장', '끝나면 대기·공지·확대·함께보기 상태가 지워짐', !['wait', 'notice', 'view', 'together', 'code', 'anim'].some((k) => k in left));
+check('저장', '끝나면 대기·공지·확대·함께보기 상태가 지워짐', !['wait', 'notice', 'view', 'together', 'zoomTogether', 'code', 'anim'].some((k) => k in left));
 check('활동지', '수업이 끝나도 활동지 기록이 남고 본인은 볼 수 있음', (await db(`${R}/${mine}`, 'GET', undefined, tok)).data?.blanks?.['s04-why'] === '세포가 10만 배');
 check('규칙', '막힘: 수업이 끝난 뒤 활동지 고치기', (await put(`${mine}/blanks/s04-why`, '바꿈', tok)) === 401);
 const again = await startClass(4);

@@ -1,4 +1,4 @@
-// 공명 엔진 자동 시험(1단계): 교사 창 1개(조작판+TV)와 학생 창 여러 개.
+// HI-Science 엔진 자동 시험(1단계): 교사 창 1개(조작판+TV)와 학생 창 여러 개.
 // 먼저 켜 두기: firebase emulators:start --only auth,database --project demo-resonance  (tests 폴더에서)
 // 실행: node run.mjs
 import { mkdir, path, HERE, SITE, check, sleep, db, authCall, stranger, context, slow, normal, current, spy, inkPixels, panel, startClass, endClass, typeCode, join, draw, finish } from './setup.mjs';
@@ -20,7 +20,7 @@ await panel.screenshot({ path: path.join(HERE, 'shots/panel.png') });
 const before = await current(students[0]);
 await students[0].keyboard.press('ArrowRight');
 await sleep(300);
-check('기능', '학생은 수업 중에 혼자 못 넘김', (await current(students[0])) === before && !(await students[0].locator('.r-bar').isVisible()), '화살표 무시, 넘기기 버튼 없음');
+check('기능', '학생은 수업 중에 혼자 못 넘김', (await current(students[0])) === before && !(await students[0].getByRole('button', { name: '다음 슬라이드' }).isVisible()), '화살표 무시, 넘기기 버튼 없음(확대 버튼만)');
 
 // ---------- ① 넘기기 1초 ----------
 async function flips(label, group) {

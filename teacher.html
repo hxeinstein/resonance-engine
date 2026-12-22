@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>공명 교사 조작판</title>
+<title>HI-Science 교사 조작판</title>
 <link rel="stylesheet" href="engine.css">
 <style>
   .t-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; background: var(--r-card); border-bottom: var(--r-bd); }
@@ -59,7 +59,7 @@ const app = document.getElementById('app');
 // 과목 주소: teacher.html?course=resonance-sci1 (같은 사이트의 폴더 이름만 받아요)
 const folder = new URLSearchParams(location.search).get('course') || 'resonance-sci1';
 const base = new URL(`/${folder.replace(/[^\w-]/g, '')}/`, location.origin);
-const brand = () => el('div', { class: 'r-brand' }, el('span', { html: LOGO }), el('h1', {}, '공명 교사 조작판'));
+const brand = () => el('div', { class: 'r-brand' }, el('span', { html: LOGO }), el('h1', {}, 'HI-Science 교사 조작판'));
 
 const fb = await connect('teacher').catch(() => null);
 const course = await loadCourse(base).catch(() => null);
@@ -105,7 +105,7 @@ function panel(user) {
 
   const lessonPick = el('select', { 'aria-label': '차시', onchange: guard(async () => {
     wanted = lessonPick.value;
-    if (session?.live) await fb.db.update(room(cls), { 'session/lesson': wanted, 'session/slide': progress[wanted]?.lastSlide ?? null, 'session/showCode': null, 'session/anim': null, 'session/view': null });
+    if (session?.live) await fb.db.update(room(cls), { 'session/lesson': wanted, 'session/slide': progress[wanted]?.lastSlide ?? null, 'session/showCode': null, 'session/anim': null, 'session/view': null, 'session/step': null, 'session/open': null });
   }) }, ...lessons.map((l) => el('option', { value: l.id }, `${l.id} ${l.title}`)));
   const last = el('p', { class: 't-last' });
   const start = el('button', { class: 'r-btn r-primary', type: 'button', onclick: guard(begin) }, '수업 시작');
@@ -118,6 +118,8 @@ function panel(user) {
   const waiting = el('section', { hidden: true }, el('h2', {}, '대기 화면 공지'), notice, el('h2', { style: 'margin-top:14px' }, '우리 반 인원수'), sizePick);
   const joint = el('button', { class: 't-switch', type: 'button', role: 'switch', onclick: guard(() => fb.db.set(room(cls, 'session/together'), session.together === false ? null : false)) }, el('span', {}, '함께보기'), el('b', {}));
   const jointNote = el('p', { class: 't-hint' });
+  const zoomJoint = el('button', { class: 't-switch', type: 'button', role: 'switch', style: 'margin-top:10px', onclick: guard(() => fb.db.set(room(cls, 'session/zoomTogether'), session.zoomTogether ? null : true)) }, el('span', {}, '확대 같이 보기'), el('b', {}));
+  const zoomNote = el('p', { class: 't-hint' });
 
   const code = el('div', { class: 't-code' });
   let ending;
@@ -128,7 +130,7 @@ function panel(user) {
     await finish(cls, session.code);
   }) }, '수업 끝');
   const waitButton = el('button', { class: 'r-btn', type: 'button', onclick: guard(() => fb.db.update(room(cls, 'session'), { wait: session.wait ? null : true, showCode: null })) });
-  const during = el('section', { hidden: true }, joint, jointNote, el('h2', { style: 'margin-top:16px' }, '수업 코드'), code, el('div', { class: 't-row' }, waitButton,
+  const during = el('section', { hidden: true }, joint, jointNote, zoomJoint, zoomNote, el('h2', { style: 'margin-top:16px' }, '수업 코드'), code, el('div', { class: 't-row' }, waitButton,
     el('button', { class: 'r-btn', type: 'button', onclick: guard(() => fb.db.set(room(cls, 'session/showCode'), session.showCode ? null : true)) }, '코드 크게'),
     el('button', { class: 'r-btn', type: 'button', onclick: () => openTv() }, '발표 화면 열기'), end));
 
@@ -211,6 +213,10 @@ function panel(user) {
     joint.setAttribute('aria-checked', String(session.together !== false));
     joint.lastChild.textContent = session.together === false ? '꺼짐' : '켜짐';
     jointNote.textContent = session.together === false ? '학생이 스스로 넘겨 보고 있어요.' : '학생 화면이 발표 화면을 따라와요.';
+    zoomJoint.hidden = zoomNote.hidden = session.together === false;
+    zoomJoint.setAttribute('aria-checked', String(!!session.zoomTogether));
+    zoomJoint.lastChild.textContent = session.zoomTogether ? '켜짐' : '꺼짐';
+    zoomNote.textContent = session.zoomTogether ? '학생 화면이 선생님과 같은 곳을 같은 배율로 보여 줘요.' : '확대는 학생이 각자 해요. TV는 늘 선생님을 따라와요.';
     waitButton.textContent = session.wait ? '수업 화면 보기' : '대기 화면 띄우기';
     drawSeats();
     if (!screen.querySelector('iframe')) screen.append(el('iframe', { title: '발표 화면과 같은 화면', src: screenUrl('&panel=1') }));
@@ -240,7 +246,7 @@ function panel(user) {
     [`classes/${c}/session/live`]: false,
     [`classes/${c}/session/code`]: null,
     [`classes/${c}/session/showCode`]: null,
-    ...Object.fromEntries(['anim', 'view', 'wait', 'together', 'notice'].map((k) => [`classes/${c}/session/${k}`, null])),
+    ...Object.fromEntries(['anim', 'view', 'step', 'open', 'wait', 'together', 'zoomTogether', 'notice'].map((k) => [`classes/${c}/session/${k}`, null])),
     [`classes/${c}/presence`]: null,
   });
 
