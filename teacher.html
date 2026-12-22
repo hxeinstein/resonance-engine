@@ -117,7 +117,7 @@ function panel(user) {
 
   const screen = el('div', { class: 't-screen' }, el('span', {}, '반을 고르고 수업을 시작하면 여기에 TV와 같은 화면이 보여요.'));
   app.replaceChildren(
-    el('header', { class: 't-top' }, brand(), el('div', { class: 't-user' }, el('span', {}, user.email || '교사'), el('button', { class: 'r-btn', type: 'button', onclick: () => fb.auth.signOut(fb.au) }, '로그아웃'))),
+    el('header', { class: 't-top' }, brand(), el('div', { class: 't-user' }, el('span', {}, user.email || '교사'), el('a', { class: 'r-btn', href: base.href }, '학생 첫 화면'), el('button', { class: 'r-btn', type: 'button', onclick: () => fb.auth.signOut(fb.au) }, '로그아웃'))),
     el('main', { class: 't-main' }, screen, el('div', { class: 't-side' }, el('section', {}, el('h2', {}, '반'), classes, msg), during, before, students)));
 
   const screenUrl = (extra = '') => new URL(`lessons/${session.lesson}.html?live=tv&class=${cls}${extra}`, base).href;

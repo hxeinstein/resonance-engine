@@ -337,10 +337,13 @@ async function student(view, ctx) {
 // ---------- 교사 발표 화면(TV) ----------
 async function presenter(view, ctx) {
   const cls = ctx.params.get('class');
+  // 조작판 안에 든 화면에는 돌아가는 버튼이 필요 없어요.
+  const panelUrl = new URL(`teacher.html?course=${ctx.base.pathname.split('/').filter(Boolean).pop()}`, import.meta.url).href;
+  const back = () => (ctx.params.has('panel') ? null : el('a', { class: 'r-btn', href: panelUrl }, '조작판으로 가기'));
   view.cover('수업 화면을 여는 중이에요…');
   const fb = await connect('teacher');
   if (!fb.au.currentUser || !/^\d+$/.test(cls || '')) {
-    view.cover('교사 조작판에서 로그인하고 TV 화면을 열어 주세요.', el('a', { class: 'r-btn r-primary', href: new URL('teacher.html', import.meta.url).href }, '교사 조작판 열기'));
+    view.cover('교사 조작판에서 로그인하고 TV 화면을 열어 주세요.', el('a', { class: 'r-btn r-primary', href: panelUrl }, '교사 조작판 열기'));
     return;
   }
   const failed = () => view.toast('저장하지 못했어요. 교사 계정으로 로그인했는지 확인해 주세요.');
@@ -356,7 +359,10 @@ async function presenter(view, ctx) {
       [`progress/${ctx.lesson}`]: { lastSlide: to.dataset.id, date: new Date().toLocaleDateString('sv') },
     }).catch(failed);
   };
-  const bar = navBar(view, go);
+  const bar = navBar(view, go, ctx.params.has('panel') ? [] : [
+    el('a', { href: panelUrl, 'aria-label': '조작판으로 가기', title: '조작판으로 가기', html: ICON.home }),
+    el('span', { class: 'r-sep' }),
+  ]);
   const chip = el('button', { class: 'r-chip', type: 'button', hidden: true, onclick: () => fb.db.set(fb.at(`${root}/session/showCode`), true).catch(failed) });
   view.root.append(chip);
   if (!ctx.params.has('panel')) { const full = fullButton(); if (full) view.root.append(full); }
@@ -366,16 +372,16 @@ async function presenter(view, ctx) {
       session = s;
       chip.hidden = !s?.live;
       if (!s?.live) {
-        view.cover('수업이 끝났어요.', el('small', {}, '조작판에서 수업을 시작하면 이어서 열려요.'));
+        view.cover('수업이 끝났어요.', el('small', {}, '조작판에서 수업을 시작하면 이어서 열려요.'), back());
         return false;
       }
       chip.textContent = `${cls}반 · 코드 ${s.code}`;
       if (s.showCode) {
         view.cover(`${cls}반 수업 코드`, el('b', {}, s.code), el('small', {}, "'수업 들어가기'를 누르고 코드를 넣어 주세요"),
-          el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => fb.db.set(fb.at(`${root}/session/showCode`), null).catch(failed) }, '수업 화면 보기'));
+          el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => fb.db.set(fb.at(`${root}/session/showCode`), null).catch(failed) }, '수업 화면 보기'), back());
       } else view.cover();
     },
-    onDenied: () => view.cover('이 계정으로는 수업을 조작할 수 없어요.', el('small', {}, '교사 계정으로 다시 로그인해 주세요.')),
+    onDenied: () => view.cover('이 계정으로는 수업을 조작할 수 없어요.', el('small', {}, '교사 계정으로 다시 로그인해 주세요.'), back()),
   });
   penTools(view, bar, {
     save: (slide, stroke) => fb.db.set(fb.db.push(at(`ink/${ctx.lesson}/${slide}/teacher`)), stroke).catch(failed),
