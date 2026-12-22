@@ -1,0 +1,33 @@
+// 실제 사이트의 복습 화면 확인: 이름, 차시, 슬라이드 목록, 확대. 수업 자료를 건드리지 않아요. 실행: node live-review.mjs
+import { chromium } from 'playwright';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const browser = await chromium.launch({ channel: 'chrome' });
+const page = await (await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 1280, height: 800 } })).newPage();
+const errors = [], failed = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('response', (r) => { if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`); });
+const say = (name, ok, info = '') => console.log(ok ? '통과' : '실패', '|', name, '|', info);
+await page.goto('https://hxeinstein.github.io/resonance-sci1/');
+await page.locator('.r-unit').first().waitFor();
+say('과목 첫 화면 이름', (await page.title()).includes('HI-Science') && !(await page.locator('body').innerText()).includes('공명'), await page.locator('h1').first().innerText());
+const t = Date.now();
+await page.goto('https://hxeinstein.github.io/resonance-sci1/lessons/1-1-01.html');
+await page.locator('.r-list').waitFor();
+say('차시 열기', (await page.title()).includes('HI-Science'), `${Date.now() - t}ms, ${await page.locator('.r-count').innerText()}`);
+await page.locator('.r-list').tap(); await sleep(1500);
+await page.locator('.r-thumb[data-to=s04]').tap(); await sleep(700);
+const v = await page.evaluate(() => { const s = document.querySelector('.r-stage').getBoundingClientRect(), y = document.querySelector('.r-tray').getBoundingClientRect(); return { id: document.querySelector('.r-stage > .r-on').dataset.id, cur: document.querySelector('.r-thumb[aria-current]').dataset.to, n: document.querySelectorAll('.r-thumb').length, fit: s.bottom <= y.top + 1 && s.top >= -1 }; });
+say('슬라이드 목록', v.id === 's04' && v.cur === 's04' && v.n === 19 && v.fit, JSON.stringify(v));
+const cdp = await page.context().newCDPSession(page), touch = (type, ...p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y], id) => ({ x, y, id })) });
+await touch('touchStart', [550, 300]); await touch('touchStart', [550, 300], [650, 300]);
+for (let i = 1; i <= 10; i++) { await touch('touchMove', [550 - i * 5, 300], [650 + i * 5, 300]); await sleep(16); }
+await touch('touchEnd'); await sleep(400);
+say('두 손가락 확대', (await page.locator('.r-rate').innerText()) === '200%', await page.locator('.r-rate').innerText());
+await page.locator('.r-list').tap(); await sleep(300);
+say('목록 닫기', !(await page.locator('.r-tray').isVisible()));
+await page.goto('https://hxeinstein.github.io/resonance-sci1/lessons/1-1-01.html#s19'); await page.reload(); await page.locator('.r-list').waitFor(); await sleep(400);
+say('사진 출처 장(s19)', (await page.locator('.r-stage > .r-on').innerText()).includes('CC BY'), (await page.locator('.r-stage > .r-on h1').first().innerText()));
+await page.goto('https://hxeinstein.github.io/resonance-engine/teacher.html'); await sleep(2500);
+say('교사 조작판 이름', (await page.title()) === 'HI-Science 교사 조작판', await page.title());
+say('오류', !errors.length && !failed.length, [...errors, ...failed].join(' / ') || '없음');
+await browser.close();
