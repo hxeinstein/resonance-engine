@@ -4,10 +4,7 @@
       ".read": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
       ".write": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
       "codes": {
-        "$code": {
-          ".read": "auth != null",
-          ".validate": "$code.matches(/^[0-9]{4}$/) && newData.hasChildren(['cls', 'at'])"
-        }
+        "$code": { ".read": "auth != null",".validate":"$code.matches(/^[0-9]{4}$/) && newData.hasChildren(['cls', 'at'])" }
       },
       "classes": {
         "$cls": {
@@ -44,13 +41,88 @@
                     ".validate": "newData.hasChildren(['pts', 'color', 'width'])",
                     "pts": { ".validate": "newData.isString() && newData.val().length <= 20000" },
                     "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
-                    "width": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 40" },
+                    "width": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 80" },
+                    "hi": { ".validate": "newData.val() === true" },
+                    "dash": { ".validate": "newData.val() === true" },
+                    "$other": { ".validate": false }
+                  }
+                },
+                "texts": {
+                  "$text": {
+                    ".validate": "newData.hasChildren(['x', 'y', 'text', 'size', 'color'])",
+                    "x": { ".validate": "newData.isNumber() && newData.val() >= -800 && newData.val() <= 2400" },
+                    "y": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 900" },
+                    "text": { ".validate": "newData.isString() && newData.val().length <= 500" },
+                    "size": { ".validate": "newData.isNumber() && newData.val() >= 16 && newData.val() <= 120" },
+                    "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
+                    "memo": { ".validate": "newData.val() === true" },
+                    "by": { ".validate": "newData.isString() && newData.val().length <= 4" },
                     "$other": { ".validate": false }
                   }
                 }
               }
             }
+          },
+          "boards": {
+            ".read": "auth != null && root.child($subject + '/classes/' + $cls + '/members/' + auth.uid).exists()",
+            "$lesson": {
+              "$board": {
+                ".validate": "$board.matches(/^b[0-9a-z]+$/) && newData.hasChildren(['after', 'at'])",
+                "after": { ".validate": "newData.isString() && newData.val().length <= 40" },
+                "at": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9000000000000000" },
+                "$other": { ".validate": false }
+              }
+            }
+          },
+          "sheets": {
+            "$lesson": {
+              "$slide": {
+                "$num": {
+                  ".read": "auth != null && $num === '' + root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/num').val()",
+                  ".validate": "$num.matches(/^([1-9]|[12][0-9]|30)$/)",
+                  "strokes": {
+                    "$stroke": {
+                      ".write": "auth != null && $num === '' + root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/num').val() && root.child($subject + '/classes/' + $cls + '/session/live').val() === true && root.child($subject + '/classes/' + $cls + '/session/lesson').val() === $lesson && root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls + '/session/code').val()",
+                      ".validate": "newData.hasChildren(['pts', 'color', 'width'])",
+                      "pts": { ".validate": "newData.isString() && newData.val().length <= 20000" },
+                      "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
+                      "width": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 80" },
+                      "hi": { ".validate": "newData.val() === true" },
+                      "dash": { ".validate": "newData.val() === true" },
+                      "$other": { ".validate": false }
+                    }
+                  },
+                  "texts": {
+                    "$text": {
+                      ".write": "auth != null && $num === '' + root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/num').val() && root.child($subject + '/classes/' + $cls + '/session/live').val() === true && root.child($subject + '/classes/' + $cls + '/session/lesson').val() === $lesson && root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls + '/session/code').val()",
+                      ".validate": "newData.hasChildren(['x', 'y', 'text', 'size', 'color'])",
+                      "x": { ".validate": "newData.isNumber() && newData.val() >= -800 && newData.val() <= 2400" },
+                      "y": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 900" },
+                      "text": { ".validate": "newData.isString() && newData.val().length <= 500" },
+                      "size": { ".validate": "newData.isNumber() && newData.val() >= 16 && newData.val() <= 120" },
+                      "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
+                      "memo": { ".validate": "newData.val() === true" },
+                      "by": { ".validate": "newData.isString() && newData.val().length <= 4" },
+                      "$other": { ".validate": false }
+                    }
+                  },
+                  "blanks": {
+                    "$blank": {
+                      ".write": "auth != null && $num === '' + root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/num').val() && root.child($subject + '/classes/' + $cls + '/session/live').val() === true && root.child($subject + '/classes/' + $cls + '/session/lesson').val() === $lesson && root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls + '/session/code').val()",
+                      ".validate": "$blank.matches(/^[0-9a-zA-Z_-]+$/) && $blank.beginsWith($slide + '-') && newData.isString() && newData.val().length <= 2000"
+                    }
+                  },
+                  "$other": { ".validate": false }
+                }
+              }
+            }
           }
+        }
+      },
+      "roster": {
+        "$cls": {
+          "count": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0" },
+          "$other": { ".validate": false }
         }
       }
     }
