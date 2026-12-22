@@ -25,10 +25,22 @@
   - `getState()`는 `{ playing: true, t: 3.2 }`처럼 JSON으로 바꿀 수 있는 값이에요. `t`는 초 단위 시점이고, 막대 값 같은 것은 이름을 붙여 더 넣어도 돼요.
   - 재생 중이면 엔진이 늦어진 시간만큼 `t`를 더해서 `setState()`에 넣어요. 장면은 지난 프레임 수가 아니라 시각으로 계산해요.
   - 수업 중에는 교사가 누르거나 끌 때만 상태를 보내고, 학생은 직접 조작하지 못해요.
-- 차시 파일을 올린 뒤 과목의 `course.json`에서 그 차시의 `ready`를 `true`로 바꾸면 목록에 열려요.
+- 활동지(`sheet`)에서 글을 쓸 빈칸은 `data-blank="s04-why"`처럼 슬라이드 id로 시작하는 이름을 붙여요(영문·숫자·`-`·`_`). 쓰는 화면은 3단계에서 붙여요.
+- 배경색은 무대 맨 아래까지 칠하고, 내용만 아래 120px을 비워요.
+- 차시 파일을 올린 뒤 과목의 `course.json`에서 그 차시의 `ready`를 `true`로 바꾸면 목록에 열려요. `topic`은 대기 화면에 보이는 학습 주제예요.
+
+## 저장 구조(`과목/classes/반/` 아래)
+
+- `session`: 교사만 써요. `live, mode, code, lesson, slide, at` + `wait`(대기 화면), `notice`(공지), `showCode`(코드 크게), `together: false`(함께보기 끔), `view: {z, x, y}`(확대), `anim`(움직이는 자료)
+- `ink/차시/슬라이드/teacher/획`: `{pts, color, width, hi?, dash?}`. 가로 좌표는 여백까지 -800~2400이에요.
+- `ink/차시/슬라이드/texts/글상자`: `{x, y, text, size, color, by, memo?}`
+- `boards/차시/판서장id`: `{after: 앞 장 id, at}`. 판서 장의 필기는 `ink`에 같은 id로 남아요.
+- `sheets/차시/슬라이드/번호/`: `strokes`, `texts`, `blanks/칸 이름`. 학생은 수업 중에 자기 번호에만 쓰고, 수업이 끝나도 지우지 않아요.
+- 인원수는 `과목/roster/반/count`예요.
+- 3단계에서 더할 것: `permissions`, `ink/…/shared`, `groupSets`, `groupInk`, `handouts`, `handoutInk`. 지금은 규칙에서 모두 막혀 있어요.
 
 ## 자동 시험
 
-`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 켜고 `node run.mjs`(1단계)와 `node focus.mjs`(집중 표시·움직이는 자료)를 하나씩 실행해요. 크롬이 설치돼 있어야 해요.
+`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 켜고 `node run.mjs`(1단계), `node class.mjs`(대기 화면·함께보기·여백·펜 도구·판서 장), `node focus.mjs`(집중 표시·움직이는 자료)를 하나씩 실행해요. 크롬이 설치돼 있어야 해요.
 
-`node first-screen.mjs`는 차시 첫 화면이 뜨는 시간만 재요(에뮬레이터 필요 없음).
+`node first-screen.mjs`는 차시 첫 화면이 뜨는 시간만 재요(에뮬레이터 필요 없음). PC가 바쁘면 값이 크게 흔들려서, `node first-cost.mjs`로 실제 계산 시간도 함께 봐요.

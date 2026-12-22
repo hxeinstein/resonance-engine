@@ -124,7 +124,7 @@ async function join(page, code, num) {
   await page.getByRole('button', { name: '들어가기', exact: true }).click();
   await page.waitForURL(/live=student/);
   await page.locator('.slide.r-on').waitFor();
-  await page.locator('.r-cover').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.querySelector('.r-status')?.textContent); // 대기 화면이거나 수업 화면
 }
 async function draw(tv, [x0, y0, x1, y1], steps = 25) {
   await tv.mouse.move(x0, y0); await tv.mouse.down();

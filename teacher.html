@@ -29,6 +29,9 @@
   .t-classes button[aria-pressed="true"] { border: var(--r-bd); background: var(--r-key); }
   .t-classes button:disabled { cursor: default; opacity: .5; }
   .t-side select { width: 100%; min-height: 46px; padding: 0 10px; border: 1px solid var(--r-line); border-radius: 10px; background: var(--r-card); color: inherit; font: 500 16px/1.2 var(--r-font); }
+  .t-side textarea { width: 100%; padding: 10px; border: 1px solid var(--r-line); border-radius: 10px; background: #fff; color: inherit; font: 500 16px/1.4 var(--r-font); resize: vertical; }
+  .t-switch { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 52px; padding: 0 16px; border: var(--r-bd); border-radius: 10px; background: #f6eee3; color: inherit; font: 700 18px/1 var(--r-font); cursor: pointer; }
+  .t-switch[aria-checked="true"] { background: var(--r-key); }
   .t-last { margin: 8px 0; color: var(--r-sub); }
   .t-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .t-row .r-btn { flex: 1; }
@@ -102,11 +105,19 @@ function panel(user) {
 
   const lessonPick = el('select', { 'aria-label': '차시', onchange: guard(async () => {
     wanted = lessonPick.value;
-    if (session?.live) await fb.db.update(room(cls), { 'session/lesson': wanted, 'session/slide': progress[wanted]?.lastSlide ?? null, 'session/showCode': null, 'session/anim': null });
+    if (session?.live) await fb.db.update(room(cls), { 'session/lesson': wanted, 'session/slide': progress[wanted]?.lastSlide ?? null, 'session/showCode': null, 'session/anim': null, 'session/view': null });
   }) }, ...lessons.map((l) => el('option', { value: l.id }, `${l.id} ${l.title}`)));
   const last = el('p', { class: 't-last' });
   const start = el('button', { class: 'r-btn r-primary', type: 'button', onclick: guard(begin) }, '수업 시작');
   const before = el('section', { hidden: true }, el('h2', {}, '차시'), lessonPick, last, el('div', { class: 't-row' }, start));
+
+  // 수업 공지는 대기 화면에, 인원수는 접속·미접속 번호에 써요.
+  const notice = el('textarea', { rows: '2', maxlength: '200', 'aria-label': '수업 공지', placeholder: '예: 교과서 14쪽을 펴 두세요', onchange: guard(async () => { if (session?.live) await fb.db.set(room(cls, 'session/notice'), notice.value.trim() || null); }) });
+  const sizePick = el('select', { 'aria-label': '인원수', onchange: guard(() => fb.db.set(fb.at(`${course.id}/roster/${cls}/count`), Number(sizePick.value))) },
+    ...Array.from({ length: SEATS }, (_, i) => el('option', { value: String(i + 1) }, `${i + 1}명`)));
+  const waiting = el('section', { hidden: true }, el('h2', {}, '대기 화면 공지'), notice, el('h2', { style: 'margin-top:14px' }, '우리 반 인원수'), sizePick);
+  const joint = el('button', { class: 't-switch', type: 'button', role: 'switch', onclick: guard(() => fb.db.set(room(cls, 'session/together'), session.together === false ? null : false)) }, el('span', {}, '함께보기'), el('b', {}));
+  const jointNote = el('p', { class: 't-hint' });
 
   const code = el('div', { class: 't-code' });
   let ending;
@@ -116,9 +127,10 @@ function panel(user) {
     calm();
     await finish(cls, session.code);
   }) }, '수업 끝');
-  const during = el('section', { hidden: true }, el('h2', {}, '수업 코드'), code, el('div', { class: 't-row' },
-    el('button', { class: 'r-btn', type: 'button', onclick: guard(() => fb.db.set(room(cls, 'session/showCode'), session.showCode ? null : true)) }, 'TV에 코드 크게'),
-    el('button', { class: 'r-btn', type: 'button', onclick: () => openTv() }, 'TV 화면 열기'), end));
+  const waitButton = el('button', { class: 'r-btn', type: 'button', onclick: guard(() => fb.db.update(room(cls, 'session'), { wait: session.wait ? null : true, showCode: null })) });
+  const during = el('section', { hidden: true }, joint, jointNote, el('h2', { style: 'margin-top:16px' }, '수업 코드'), code, el('div', { class: 't-row' }, waitButton,
+    el('button', { class: 'r-btn', type: 'button', onclick: guard(() => fb.db.set(room(cls, 'session/showCode'), session.showCode ? null : true)) }, '코드 크게'),
+    el('button', { class: 'r-btn', type: 'button', onclick: () => openTv() }, '발표 화면 열기'), end));
 
   const tally = el('h2', {}, '학생');
   const seats = Array.from({ length: SEATS }, (_, i) => el('div', { class: 't-seat' }, String(i + 1), el('small', {}, '\u00a0'), el('small', {}, '\u00a0')));
@@ -158,17 +170,18 @@ function panel(user) {
   clearInterval(panel.timer);
   panel.timer = setInterval(drawSeats, 1000);
 
-  const screen = el('div', { class: 't-screen' }, el('span', {}, '반을 고르고 수업을 시작하면 여기에 TV와 같은 화면이 보여요.'));
+  const screen = el('div', { class: 't-screen' }, el('span', {}, '반을 고르고 수업을 시작하면 여기에 발표 화면과 같은 화면이 보여요.'));
   app.replaceChildren(
     el('header', { class: 't-top' }, brand(), el('div', { class: 't-user' }, el('span', {}, user.email || '교사'), el('a', { class: 'r-btn', href: base.href }, '학생 첫 화면'), el('button', { class: 'r-btn', type: 'button', onclick: () => fb.auth.signOut(fb.au) }, '로그아웃'))),
-    el('main', { class: 't-main' }, el('div', { class: 't-left' }, screen, students), el('div', { class: 't-side' }, el('section', {}, el('h2', {}, '반'), classes, msg), during, before)));
+    el('main', { class: 't-main' }, el('div', { class: 't-left' }, screen, students), el('div', { class: 't-side' }, el('section', {}, el('h2', {}, '반'), classes, msg), during, before, waiting)));
 
   const screenUrl = (extra = '') => new URL(`lessons/${session.lesson}.html?live=tv&class=${cls}${extra}`, base).href;
   function openTv() { if (!window.open(screenUrl(), 'resonance-tv')) msg.textContent = '팝업이 막혔어요. 주소창 옆에서 팝업을 허용해 주세요.'; }
 
   function choose(c) {
+    if (c === cls) return;
     stops.forEach((stop) => stop());
-    cls = c; session = null; progress = {}; wanted = null; list = {};
+    cls = c; session = null; progress = {}; wanted = null; list = {}; notice.value = '';
     screen.querySelector('iframe')?.remove();
     [...classes.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i + 1 === c)));
     stops = [
@@ -178,6 +191,7 @@ function panel(user) {
         list = s.val() || {};
         drawSeats();
       }),
+      fb.db.onValue(fb.at(`${course.id}/roster/${c}/count`), (s) => { sizePick.value = String(s.val() || SEATS); }),
     ];
   }
 
@@ -185,6 +199,7 @@ function panel(user) {
     const live = !!session?.live;
     during.hidden = students.hidden = !live;
     before.hidden = !cls;
+    waiting.hidden = !cls || (live && !session.wait);
     start.hidden = last.hidden = live;
     [...classes.children].forEach((b, i) => { b.disabled = live && i + 1 !== cls; });
     lessonPick.value = wanted || session?.lesson || lessons[0]?.id;
@@ -192,8 +207,13 @@ function panel(user) {
     last.textContent = known ? `지난 수업: ${known.id} ${known.title}` : '아직 수업한 기록이 없어요.';
     if (!live) { calm(); screen.querySelector('iframe')?.remove(); return; }
     code.textContent = session.code;
+    if (document.activeElement !== notice) notice.value = session.notice || '';
+    joint.setAttribute('aria-checked', String(session.together !== false));
+    joint.lastChild.textContent = session.together === false ? '꺼짐' : '켜짐';
+    jointNote.textContent = session.together === false ? '학생이 스스로 넘겨 보고 있어요.' : '학생 화면이 발표 화면을 따라와요.';
+    waitButton.textContent = session.wait ? '수업 화면 보기' : '대기 화면 띄우기';
     drawSeats();
-    if (!screen.querySelector('iframe')) screen.append(el('iframe', { title: 'TV와 같은 화면', src: screenUrl('&panel=1') }));
+    if (!screen.querySelector('iframe')) screen.append(el('iframe', { title: '발표 화면과 같은 화면', src: screenUrl('&panel=1') }));
   }
 
   // 한 번에 한 반만 수업해요. 다른 반 수업이 켜져 있으면 물어보고 끝내요.
@@ -210,7 +230,7 @@ function panel(user) {
     const now = fb.db.serverTimestamp();
     await fb.db.update(fb.at(course.id), {
       [`codes/${fresh}`]: { cls: String(c), at: now },
-      [`classes/${c}/session`]: { live: true, mode: 'lecture', code: fresh, showCode: true, lesson, slide: slide ?? null, at: now },
+      [`classes/${c}/session`]: { live: true, mode: 'lecture', code: fresh, wait: true, notice: notice.value.trim() || null, lesson, slide: slide ?? null, at: now },
       [`classes/${c}/presence`]: null,
     });
     openTv();
@@ -220,13 +240,13 @@ function panel(user) {
     [`classes/${c}/session/live`]: false,
     [`classes/${c}/session/code`]: null,
     [`classes/${c}/session/showCode`]: null,
-    [`classes/${c}/session/anim`]: null,
+    ...Object.fromEntries(['anim', 'view', 'wait', 'together', 'notice'].map((k) => [`classes/${c}/session/${k}`, null])),
     [`classes/${c}/presence`]: null,
   });
 
   // 조작판에 초점이 있어도 화살표·리모컨으로 넘길 수 있어요.
   document.onkeydown = (e) => {
-    if (!/^(Arrow(Left|Right)|Page(Up|Down))$/.test(e.key) || e.target.closest('select')) return;
+    if (!/^(Arrow(Left|Right)|Page(Up|Down))$/.test(e.key) || e.target.closest('select, textarea, input')) return;
     const frame = screen.querySelector('iframe')?.contentWindow;
     if (frame) { e.preventDefault(); frame.dispatchEvent(new frame.KeyboardEvent('keydown', { key: e.key, cancelable: true })); }
   };

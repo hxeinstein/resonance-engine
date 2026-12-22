@@ -33,26 +33,40 @@
 }
 html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; background: #0c1322; }
 .r-view { position: fixed; inset: 0; overflow: hidden; background: #0c1322; font-family: var(--r-font); }
-.r-stage {
-  position: absolute; left: 0; top: 0;
-  width: 1600px; height: 900px;
-  transform-origin: 0 0; overflow: hidden; background: #fff;
-}
+/* 무대와 양옆 여백(무대 폭의 절반씩). 확대·이동은 이 상자를 통째로 움직여요. */
+.r-world { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; }
+.r-world::before { content: ""; position: absolute; left: -800px; top: 0; width: 3200px; height: 900px; background: #e9edf2; }
+.r-view[data-paper="dark"] .r-world::before { background: #1d2740; }
+.r-stage { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; overflow: hidden; background: #fff; }
+.r-view.r-hand { touch-action: none; cursor: grab; }
+.r-view.r-hand:active { cursor: grabbing; }
+.r-stage > .r-board { background: #fff; }
+.r-view[data-paper="dark"] .r-board { background: #14213a; }
 .r-stage > .slide { position: absolute; inset: 0; display: none; contain: strict; }
 .r-stage > .slide.r-on { display: block; }
-.r-stage > canvas { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
-.r-stage > canvas.r-live.r-drawing { pointer-events: auto; touch-action: none; cursor: crosshair; }
+.r-view > canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.r-view > canvas.r-live.r-drawing { pointer-events: auto; touch-action: none; cursor: crosshair; }
+
+/* 글상자와 메모 */
+.r-notes { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
+.r-notes.r-edit::before { content: ""; position: absolute; left: -800px; top: 0; width: 3200px; height: 900px; }
+.r-notes.r-edit { pointer-events: auto; touch-action: none; cursor: text; }
+.r-note { position: absolute; width: max-content; max-width: 760px; min-width: 40px; padding: 4px 8px; font-family: var(--r-font); font-weight: 600; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+.r-note.r-memo { width: 300px; min-height: 200px; padding: 18px; background: #ffe98a; border-radius: 4px; box-shadow: 0 6px 14px rgba(0, 0, 0, .25); }
+.r-edit .r-note { outline: 2px dashed #8b95a8; }
+.r-edit .r-note[contenteditable] { outline: 3px solid var(--r-main); }
 
 .r-bar {
   --b: clamp(44px, calc(76px * var(--r-s)), 76px);
   position: absolute; left: 50%; bottom: max(6px, calc(16px * var(--r-s)));
   transform: translateX(-50%);
-  display: flex; align-items: center; gap: 4px;
-  max-width: calc(100vw - 12px); padding: 4px;
+  width: max-content; max-width: calc(100vw - 12px); padding: 4px;
   background: var(--r-card); color: var(--r-ink);
   border: var(--r-bd); border-radius: 14px;
   user-select: none; -webkit-user-select: none;
 }
+.r-row1, .r-row2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
+.r-row2 { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--r-line); }
 .r-bar button, .r-bar a {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: var(--b); height: var(--b); padding: 0 10px;
@@ -76,6 +90,11 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
   font: 600 clamp(12px, calc(20px * var(--r-s)), 20px)/1.2 var(--r-font); font-variant-numeric: tabular-nums;
 }
 button.r-chip { cursor: pointer; }
+.r-status:not(:empty)::before { content: " · "; }
+.r-corner { position: absolute; right: 6px; top: 4px; display: flex; gap: 6px; }
+.r-corner .r-chip { position: static; }
+.r-corner .r-full { position: static; min-width: 0; height: auto; padding: 3px 10px; background: rgba(12, 19, 34, .82); font: 600 clamp(12px, calc(20px * var(--r-s)), 20px)/1.2 var(--r-font); }
+.r-joint[aria-pressed="false"] { background: var(--r-key); color: var(--r-ink); }
 .r-full { position: absolute; right: 10px; bottom: 10px; min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: rgba(12, 19, 34, .7); color: #fff; font: 600 14px/1 var(--r-font); }
 /* 가로가 좁은 창에서는 아래 막대와 겹치지 않게 위로 옮겨요. */
 @media (max-aspect-ratio: 3/2) { .r-full { top: 10px; right: auto; bottom: auto; left: 10px; } }
@@ -90,6 +109,18 @@ button.r-chip { cursor: pointer; }
   font: 600 clamp(18px, 4vmin, 42px)/1.4 var(--r-font);
 }
 .r-cover b { font-family: var(--r-title); font-size: 34vmin; line-height: 1; letter-spacing: .06em; margin-right: -.06em; color: var(--r-main); font-variant-numeric: tabular-nums; }
+/* 수업 대기 화면 */
+.r-cover h1 { margin: 0; font: 400 clamp(30px, 9vmin, 110px)/1.2 var(--r-title); }
+.r-cover p { margin: 0; }
+.r-clock { font: 400 clamp(40px, 13vmin, 160px)/1 var(--r-title); color: var(--r-main); font-variant-numeric: tabular-nums; }
+.r-notice { max-width: 80vw; padding: .5em 1em; background: var(--r-card); border: var(--r-bd); border-radius: 14px; white-space: pre-wrap; }
+.r-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .3em .8em; }
+.r-wait { gap: 1.6vmin; overflow: auto; justify-content: safe center; font-size: clamp(15px, 3.2vmin, 38px); }
+.r-wait b { font-size: 17vmin; }
+.r-wait .r-actions { margin: 0; }
+.r-present > div { display: flex; flex-wrap: wrap; justify-content: center; gap: .35em; max-width: 88vw; margin-top: .4em; font-size: .8em; }
+.r-present span { min-width: 2.2em; padding: .25em 0; border: 2px dashed #8a8a8a; border-radius: 8px; background: var(--r-card); color: #5a5a5a; font-variant-numeric: tabular-nums; }
+.r-present span.on { border: 2px solid #2f6b34; background: #d6e6cb; color: #1f4d24; }
 .r-cover small { color: var(--r-ink); font-size: .7em; font-weight: 500; }
 
 /* ---------- 공통 버튼 ---------- */

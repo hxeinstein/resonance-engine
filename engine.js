@@ -1,4 +1,4 @@
-// 공명 엔진 v1 (0·1단계): 슬라이드 보기, 넘기기, 반별 필기, 화면 동기화
+// 공명 엔진 v1 (0~2단계): 슬라이드 보기, 넘기기, 반별 필기, 화면 동기화, 집중 표시
 // 차시 파일과 과목 첫 화면이 이 파일 하나만 불러 써요. Firebase는 필요할 때만 내려받아요.
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
@@ -32,6 +32,16 @@ const ICON = {
   home: icon('<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'),
   pen: icon('<path d="M4 20l1-5L16 4l4 4L9 19z"/>'),
   eraser: icon('<path d="M8 20l-5-5L14 4l6 6-10 10zM8 20h12M9 9l6 6"/>'),
+  marker: icon('<path d="M9 14l-3 3v3h5l2-2M9 14l8-10 4 4-9 9zM3 22h10"/>'),
+  text: icon('<path d="M5 7V5h14v2M12 5v14M9 19h6"/>'),
+  memo: icon('<path d="M4 4h16v10l-6 6H4zM14 20v-6h6"/>'),
+  undo: icon('<path d="M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-4"/>'),
+  redo: icon('<path d="M16 5l4 4-4 4M20 9H10a5 5 0 000 10h4"/>'),
+  plus: icon('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"/>'),
+  minus: icon('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M7.5 10.5h6"/>'),
+  fit: icon('<path d="M4 9V5h5M20 9V5h-5M4 15v4h5M20 15v4h-5"/>'),
+  hand: icon('<path d="M8 13V6a1.5 1.5 0 013 0v5-7a1.5 1.5 0 013 0v7-5a1.5 1.5 0 013 0v8c0 4-2 7-6 7-3 0-4.500-1.500-6-4l-2-3.500a1.500 1.500 0 012.500-1.500z"/>'),
+  board: icon('<path d="M4 4h16v12H4zM12 7v6M9 10h6M8 21l2-5M16 21l-2-5"/>'),
 };
 
 const store = {
@@ -107,16 +117,19 @@ export function simplify(points, tolerance = 1) {
   return points.filter((_, i) => keep[i]);
 }
 
-function pencil(ctx, color, width) {
+function pencil(ctx, { color, width, hi, dash }) {
   ctx.strokeStyle = ctx.fillStyle = color;
   ctx.lineWidth = width;
   ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.globalAlpha = hi ? 0.35 : 1;
+  ctx.setLineDash(dash ? [width * 1.5, width * 2.5] : []);
 }
-function drawStroke(ctx, { points: p, color, width }) {
+function drawStroke(ctx, stroke) {
+  const p = stroke.points;
   if (!p.length) return;
-  pencil(ctx, color, width);
+  pencil(ctx, stroke);
   ctx.beginPath();
-  if (p.length === 1) { ctx.arc(p[0][0], p[0][1], width / 2, 0, 7); ctx.fill(); return; }
+  if (p.length === 1) { ctx.arc(p[0][0], p[0][1], stroke.width / 2, 0, 7); ctx.fill(); return; }
   ctx.moveTo(...p[0]);
   for (let i = 1; i < p.length - 1; i++) {
     ctx.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2);
@@ -126,17 +139,30 @@ function drawStroke(ctx, { points: p, color, width }) {
 }
 
 // ---------- 슬라이드 보기 ----------
+// 좌표: 무대는 가로 0~1600, 세로 0~900. 양옆 여백은 무대 폭의 절반씩이라 가로 -800~2400까지 쓸 수 있어요.
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const FIT = { z: 1, x: W / 2, y: H / 2 };
+const ZOOM = [0.5, 4];
+
 class Viewer {
   constructor() {
-    this.slides = [...document.querySelectorAll('section.slide')];
+    this.pages = [...document.querySelectorAll('section.slide')]; // 차시 파일에 있는 장
+    this.slides = [...this.pages]; // 빈 판서 장까지 끼운 차례
+    this.boards = new Map();
     this.index = -1;
     this.ink = new Map(); // 슬라이드 id → Map(획 id → 획)
+    this.notes = new Map(); // 슬라이드 id → Map(글상자 id → 글)
     this.listeners = [];
+    this.tool = null;
+    this.toolListeners = [];
+    this.view = { ...FIT };
     this.stage = el('div', { class: 'r-stage' });
+    this.noteLayer = el('div', { class: 'r-notes' });
+    this.world = el('div', { class: 'r-world' }, this.stage, this.noteLayer);
     this.canvas = el('canvas', { class: 'r-ink' });
     this.ctx = this.canvas.getContext('2d');
-    this.root = el('div', { class: 'r-view' }, this.stage);
-    this.stage.append(...this.slides, this.canvas);
+    this.root = el('div', { class: 'r-view' }, this.world, this.canvas);
+    this.stage.append(...this.slides);
     document.body.append(this.root);
     document.documentElement.classList.add('r-lesson');
     this.fit();
@@ -152,56 +178,140 @@ class Viewer {
     if (!this.ink.has(id)) this.ink.set(id, new Map());
     return this.ink.get(id);
   }
+  texts(id = this.id) {
+    if (!this.notes.has(id)) this.notes.set(id, new Map());
+    return this.notes.get(id);
+  }
+  // ----- 화면 맞춤과 확대 -----
   fit() {
     const w = this.root.clientWidth, h = this.root.clientHeight;
     if (!w || !h) return;
-    const s = Math.min(w / W, h / H);
-    this.scale = s;
-    this.stage.style.transform = `translate(${(w - W * s) / 2}px, ${(h - H * s) / 2}px) scale(${s})`;
-    this.root.style.setProperty('--r-s', s);
-    // 필기 그림판은 화면에 보이는 크기만큼만 만들어요(저사양 기기 메모리 절약).
-    this.res = Math.min(s * Math.min(devicePixelRatio || 1, 2), 1.5);
-    this.size(this.canvas, this.ctx);
-    this.redraw();
+    this.w = w; this.h = h;
+    this.base = Math.min(w / W, h / H);
+    this.root.style.setProperty('--r-s', this.base);
+    // 필기 그림판은 화면 크기만큼만 만들어요. 확대하거나 여백을 써도 메모리가 늘지 않아요.
+    this.res = Math.min(devicePixelRatio || 1, 2, Math.max(1, 2400 / w));
+    this.size(this.canvas);
+    this.place();
     this.onfit?.();
   }
-  size(canvas, ctx) {
-    canvas.width = Math.round(W * this.res);
-    canvas.height = Math.round(H * this.res);
-    ctx.setTransform(this.res, 0, 0, this.res, 0, 0);
+  size(canvas) {
+    canvas.width = Math.round(this.w * this.res);
+    canvas.height = Math.round(this.h * this.res);
   }
+  place() {
+    const v = this.view, s = this.base * v.z, hw = this.w / 2 / s, hh = this.h / 2 / s;
+    v.x = hw >= W ? W / 2 : clamp(v.x, -W / 2 + hw, W * 1.5 - hw);
+    v.y = hh >= H / 2 ? H / 2 : clamp(v.y, hh, H - hh);
+    this.scale = s;
+    this.tx = this.w / 2 - v.x * s;
+    this.ty = this.h / 2 - v.y * s;
+    this.world.style.transform = `translate(${this.tx}px, ${this.ty}px) scale(${s})`;
+    this.redraw();
+    this.onplace?.();
+  }
+  look(view) {
+    const v = view || FIT;
+    if (v.z === this.view.z && v.x === this.view.x && v.y === this.view.y) return;
+    this.view = { z: clamp(v.z, ...ZOOM), x: v.x, y: v.y };
+    this.place();
+  }
+  // 화면의 한 점(px)을 그대로 둔 채 확대·축소해요.
+  zoom(factor, px = this.w / 2, py = this.h / 2) {
+    const z = clamp(this.view.z * factor, ...ZOOM), s = this.base * z;
+    const wx = (px - this.tx) / this.scale, wy = (py - this.ty) / this.scale;
+    this.look({ z, x: wx - (px - this.w / 2) / s, y: wy - (py - this.h / 2) / s });
+  }
+  spot(e) {
+    const box = this.root.getBoundingClientRect();
+    return [
+      Math.round(clamp((e.clientX - box.left - this.tx) / this.scale, -W / 2, W * 1.5)),
+      Math.round(clamp((e.clientY - box.top - this.ty) / this.scale, 0, H)),
+    ];
+  }
+  aim(ctx) { const k = this.res; ctx.setTransform(k * this.scale, 0, 0, k * this.scale, k * this.tx, k * this.ty); }
+  wipe(ctx) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); this.aim(ctx); }
   redraw() {
-    this.ctx.clearRect(0, 0, W, H);
+    this.wipe(this.ctx);
     if (this.id) for (const s of this.strokes().values()) drawStroke(this.ctx, s);
   }
+  // ----- 필기와 글상자 -----
   add(slide, id, data) {
-    const stroke = { points: decode(data.pts), color: data.color, width: data.width };
+    const stroke = { ...data, points: decode(data.pts), data };
     this.strokes(slide).set(id, stroke);
     if (slide === this.id) drawStroke(this.ctx, stroke);
   }
   drop(slide, id) {
     if (this.strokes(slide).delete(id) && slide === this.id) this.redraw();
   }
+  note(slide, id, data) {
+    if (data) this.texts(slide).set(id, data); else this.texts(slide).delete(id);
+    if (slide !== this.id) return;
+    const old = [...this.noteLayer.children].find((n) => n.dataset.note === id);
+    if (old && old.isContentEditable) return; // 지금 쓰고 있는 글은 건드리지 않아요
+    if (!data) old?.remove();
+    else if (old) old.replaceWith(this.noteNode(id, data)); else this.noteLayer.append(this.noteNode(id, data));
+  }
+  noteNode(id, d) {
+    const node = el('div', { class: `r-note${d.memo ? ' r-memo' : ''}`, 'data-note': id });
+    node.textContent = d.text;
+    node.style.cssText = `left:${d.x}px;top:${d.y}px;font-size:${d.size}px;color:${d.memo ? '#2b2b2b' : d.color}`;
+    return node;
+  }
+  // ----- 넘기기 -----
   show(where) {
     let i = typeof where === 'number' ? where : this.slides.findIndex((s) => s.dataset.id === where);
-    if (i < 0 || i >= this.slides.length) i = 0;
-    if (i === this.index) return;
-    const old = this.slide;
+    if (i < 0 || i >= this.slides.length) {
+      if (where && this.index >= 0) { this.wanted = where; return; } // 막 끼운 판서 장이면 곧 와요
+      i = 0;
+    }
+    this.wanted = null;
+    if (this.slides[i] === this.current) { this.index = i; return; }
+    const old = this.current;
     if (old) { old.classList.remove('r-on'); old._anim?.leave?.(); old.dispatchEvent(new CustomEvent('slide:leave')); }
     this.index = i;
+    this.current = this.slide;
     this.slide.classList.add('r-on');
-    this.redraw();
+    this.root.dataset.paper = this.theme;
+    this.view = { ...FIT };
+    this.place();
+    this.noteLayer.replaceChildren(...[...this.texts()].map(([id, d]) => this.noteNode(id, d)));
     this.slide._anim?.enter?.();
     this.slide.dispatchEvent(new CustomEvent('slide:enter'));
-    for (const fn of this.listeners) fn();
+    this.changed();
+  }
+  changed() { for (const fn of this.listeners) fn(); }
+  // 빈 판서 장: {id: {after: 앞 장 id, at: 시각}}. 만든 차례대로 앞 장 바로 뒤에 끼워요.
+  setBoards(map) {
+    const list = Object.entries(map || {}).sort((a, b) => a[1].at - b[1].at || (a[0] < b[0] ? -1 : 1));
+    const here = this.id, order = [...this.pages];
+    for (const [id, b] of list) {
+      if (!this.boards.has(id)) this.boards.set(id, el('section', { class: 'slide r-board', 'data-type': 'normal', 'data-id': id }));
+      const i = order.findIndex((s) => s.dataset.id === b.after);
+      order.splice(i < 0 ? order.length : i + 1, 0, this.boards.get(id));
+    }
+    for (const [id, node] of this.boards) if (!map?.[id]) { node.remove(); this.boards.delete(id); }
+    for (const s of order) if (!s.isConnected) this.stage.append(s);
+    const gone = this.index;
+    this.slides = order;
+    if (gone < 0) return;
+    this.index = order.findIndex((s) => s.dataset.id === here);
+    if (this.wanted && order.some((s) => s.dataset.id === this.wanted)) this.show(this.wanted);
+    else if (this.index < 0) this.show(Math.min(Math.max(gone - 1, 0), order.length - 1));
+    else this.changed();
+  }
+  pick(tool) {
+    this.tool = tool;
+    this.root.classList.toggle('r-hand', tool === 'hand');
+    for (const fn of this.toolListeners) fn();
   }
   toast(text, ms = 4000) {
-    this.note?.remove();
-    clearTimeout(this.noteTimer);
+    this.toastNode?.remove();
+    clearTimeout(this.toastTimer);
     if (!text) return;
-    this.note = el('div', { class: 'r-toast', role: 'status' }, text);
-    this.root.append(this.note);
-    if (ms) this.noteTimer = setTimeout(() => this.note.remove(), ms);
+    this.toastNode = el('div', { class: 'r-toast', role: 'status' }, text);
+    this.root.append(this.toastNode);
+    if (ms) this.toastTimer = setTimeout(() => this.toastNode.remove(), ms);
   }
   cover(...kids) {
     this.lid?.remove();
@@ -210,23 +320,80 @@ class Viewer {
   }
 }
 
+const typing = (t) => t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+const sep = () => el('span', { class: 'r-sep' });
+
 function navBar(view, go, first = []) {
   const prev = el('button', { type: 'button', 'aria-label': '이전 슬라이드', html: ICON.prev, onclick: () => go(-1) });
   const next = el('button', { type: 'button', 'aria-label': '다음 슬라이드', html: ICON.next, onclick: () => go(1) });
   const count = el('span', { class: 'r-count' });
-  const bar = el('nav', { class: 'r-bar', 'aria-label': '슬라이드 도구' }, ...first, prev, count, next);
-  view.listeners.push(() => {
+  const row = el('div', { class: 'r-row1' }, ...first, prev, count, next);
+  const bar = el('nav', { class: 'r-bar', 'aria-label': '슬라이드 도구' }, row);
+  bar.row = row;
+  const paint = () => {
     count.textContent = `${view.index + 1} / ${view.slides.length}`;
-    prev.disabled = view.index === 0;
+    prev.disabled = view.index <= 0;
     next.disabled = view.index === view.slides.length - 1;
-  });
+  };
+  view.listeners.push(paint);
   addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || typing(e.target)) return;
     const step = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key];
     if (step) { e.preventDefault(); go(step); }
   });
   view.root.append(bar);
   return bar;
+}
+
+// 확대·축소·맞춤·손 도구. allowed()가 거짓이면 듣지 않아요(학생이 선생님 화면을 따라보는 중).
+function zoomTools(view, bar, { allowed = () => true, changed = () => {} } = {}) {
+  let wait = 0;
+  const tools = {
+    busy: () => !!wait || fingers.size > 0,
+    stop() { clearTimeout(wait); wait = 0; fingers.clear(); },
+  };
+  const tell = () => { wait ||= setTimeout(() => { wait = 0; changed(view.view); }, 120); };
+  const zoom = (f, x, y) => { view.zoom(f, x, y); tell(); };
+  const button = (name, html, onclick) => el('button', { type: 'button', 'aria-label': name, title: name, html, onclick });
+  const hand = button('손(끌어서 옮기기)', ICON.hand, () => view.pick(view.tool === 'hand' ? null : 'hand'));
+  view.toolListeners.push(() => hand.setAttribute('aria-pressed', view.tool === 'hand'));
+  hand.setAttribute('aria-pressed', 'false');
+  bar.row.append(sep(), button('축소', ICON.minus, () => zoom(1 / 1.25)), button('맞춤', ICON.fit, () => { view.look(null); tell(); }), button('확대', ICON.plus, () => zoom(1.25)), hand);
+
+  // 한 손가락은 옮기기, 두 손가락은 확대
+  const fingers = new Map();
+  const mid = () => { const p = [...fingers.values()]; return p.length < 2 ? [...p[0], 0] : [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2, Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1])]; };
+  let last = null, frame = 0;
+  view.root.addEventListener('pointerdown', (e) => {
+    if (view.tool !== 'hand' || !allowed() || e.target.closest('button, a, .r-bar, .r-cover')) return;
+    e.preventDefault();
+    view.root.setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    last = mid();
+  });
+  view.root.addEventListener('pointermove', (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      if (!fingers.size) return;
+      const now = mid(), v = view.view;
+      view.look({ z: v.z, x: v.x - (now[0] - last[0]) / view.scale, y: v.y - (now[1] - last[1]) / view.scale });
+      if (now[2] && last[2]) view.zoom(now[2] / last[2], now[0], now[1]);
+      last = now;
+      tell();
+    });
+  });
+  const lift = (e) => { if (fingers.delete(e.pointerId) && fingers.size) last = mid(); };
+  view.root.addEventListener('pointerup', lift);
+  view.root.addEventListener('pointercancel', lift);
+  view.root.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) e.preventDefault(); // 브라우저 자체 확대 대신 무대를 확대해요
+    if (!allowed()) return;
+    if (e.ctrlKey) zoom(Math.exp(-e.deltaY / 400), e.clientX, e.clientY);
+    else if (view.view.z !== 1) { view.look({ z: view.view.z, x: view.view.x + e.deltaX / view.scale, y: view.view.y + e.deltaY / view.scale }); tell(); }
+  }, { passive: false });
+  return tools;
 }
 
 const fullButton = () => (document.documentElement.requestFullscreen
@@ -243,26 +410,34 @@ async function review(view, ctx) {
   };
   const bar = navBar(view, move, [
     el('a', { href: ctx.base.href, 'aria-label': '차시 목록', html: ICON.home }),
-    el('span', { class: 'r-sep' }),
+    sep(),
   ]);
+  zoomTools(view, bar);
   view.listeners.push(() => history.replaceState(null, '', `#${view.id}`));
-  view.show(decodeURIComponent(location.hash.slice(1)));
+  const want = decodeURIComponent(location.hash.slice(1));
+  view.show(want);
+  view.changed();
 
   const me = store.get(ctx.meKey);
   if (!me) return;
-  let shown = false, loaded = false;
+  let shown = false, boards = null;
   const toggle = el('button', { type: 'button', 'aria-pressed': 'false' }, '우리 반 필기');
   const flip = async () => {
     toggle.disabled = true;
     try {
-      if (!loaded) {
-        const fb = await connect('student');
-        const snap = await fb.db.get(fb.at(`${ctx.course.id}/classes/${me.cls}/ink/${ctx.lesson}`));
-        snap.forEach((slide) => { slide.child('teacher').forEach((s) => { view.add(slide.key, s.key, s.val()); }); });
-        loaded = true;
+      if (!boards) {
+        const fb = await connect('student'), room = `${ctx.course.id}/classes/${me.cls}`;
+        const [ink, extra] = await Promise.all([fb.db.get(fb.at(`${room}/ink/${ctx.lesson}`)), fb.db.get(fb.at(`${room}/boards/${ctx.lesson}`))]);
+        ink.forEach((slide) => {
+          slide.child('teacher').forEach((s) => { view.add(slide.key, s.key, s.val()); });
+          slide.child('texts').forEach((s) => { view.note(slide.key, s.key, s.val()); });
+        });
+        boards = extra.val() || {};
       }
       shown = !shown;
-      view.canvas.hidden = !shown;
+      view.canvas.hidden = view.noteLayer.hidden = !shown;
+      view.setBoards(shown ? boards : {});
+      if (shown && want in boards && view.index === 0) view.show(want);
       toggle.setAttribute('aria-pressed', shown);
     } catch {
       view.toast('우리 반 필기를 불러오지 못했어요. 수업에 들어왔던 기기에서만 볼 수 있어요.');
@@ -270,7 +445,7 @@ async function review(view, ctx) {
     toggle.disabled = false;
   };
   toggle.addEventListener('click', flip);
-  bar.append(el('span', { class: 'r-sep' }), toggle);
+  bar.row.append(sep(), toggle);
   if (ctx.params.has('ink')) flip();
 }
 
@@ -292,7 +467,7 @@ function animSync(view, fb, write) {
     if (state.playing && typeof state.t === 'number') state.t += Math.max(0, Date.now() + offset - s.at) / 1000;
     view.slide._anim?.setState?.(change(state));
   };
-  return { send, apply };
+  return { send, apply, forget() { got = ''; } };
 }
 
 // 너무 느린 기기(3초 동안 1초에 8장도 못 그림)에서는 그 자료를 멈춰 둬요.
@@ -319,7 +494,7 @@ function easeHeavy(view) {
 }
 
 // ---------- 수업 화면 공통 ----------
-function follow(view, ctx, fb, cls, { onSession, onShown, onDenied }) {
+function follow(view, ctx, fb, cls, { onSession, onShown, onDenied, together = () => true }) {
   const at = (p) => fb.at(`${ctx.course.id}/classes/${cls}/${p}`);
   const watched = new Set();
   // 한 번 본 슬라이드의 필기는 계속 이어 받아서, 다시 넘겨도 바로 보여요.
@@ -327,25 +502,52 @@ function follow(view, ctx, fb, cls, { onSession, onShown, onDenied }) {
     const slide = view.id;
     if (watched.has(slide)) return;
     watched.add(slide);
-    const ref = at(`ink/${ctx.lesson}/${slide}/teacher`);
-    fb.db.onChildAdded(ref, (s) => view.add(slide, s.key, s.val()), () => watched.delete(slide));
-    fb.db.onChildRemoved(ref, (s) => view.drop(slide, s.key));
+    const ink = at(`ink/${ctx.lesson}/${slide}/teacher`), texts = at(`ink/${ctx.lesson}/${slide}/texts`);
+    fb.db.onChildAdded(ink, (s) => view.add(slide, s.key, s.val()), () => watched.delete(slide));
+    fb.db.onChildRemoved(ink, (s) => view.drop(slide, s.key));
+    const put = (s) => view.note(slide, s.key, s.val());
+    fb.db.onChildAdded(texts, put, () => {});
+    fb.db.onChildChanged(texts, put);
+    fb.db.onChildRemoved(texts, (s) => view.note(slide, s.key, null));
   };
+  view.listeners.push(watchInk);
   let offline, lost = false;
   fb.db.onValue(fb.at('.info/connected'), (s) => {
     clearTimeout(offline);
     if (!s.val()) offline = setTimeout(() => { lost = true; view.toast('연결이 끊겼어요. 다시 잇는 중이에요…', 0); }, 3000);
     else if (lost) { lost = false; view.toast(''); }
   });
-  fb.db.onValue(at('session'), (snap) => {
+  let ready = false, held = null;
+  const take = (snap) => {
     const s = snap.val();
     if (onSession(s) === false) return;
     if (s.lesson !== ctx.lesson) { location.replace(lessonUrl(ctx.base, s.lesson, location.search)); return; }
-    view.show(s.slide);
+    if (together() || view.index < 0) view.show(s.slide);
     onShown(s);
-    watchInk();
+  };
+  // 끼운 판서 장을 먼저 알아야 지금 장을 바로 찾을 수 있어요.
+  fb.db.onValue(at('session'), (snap) => { if (ready) take(snap); else held = snap; }, onDenied);
+  fb.db.onValue(at(`boards/${ctx.lesson}`), (s) => {
+    view.setBoards(s.val());
+    if (!ready) { ready = true; if (held) take(held); }
   }, onDenied);
   return at;
+}
+
+const lessonInfo = (ctx) => allLessons(ctx.course).find((l) => l.id === ctx.lesson) || { title: '' };
+const clockText = () => { const d = new Date(); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+setInterval(() => { for (const c of document.querySelectorAll('.r-clock')) if (c.textContent !== clockText()) c.textContent = clockText(); }, 1000);
+
+// 수업 대기 화면: TV에는 코드와 접속 번호까지, 학생에게는 제목·주제·공지만 보여요.
+function waitScreen(ctx, s, ...extra) {
+  const info = lessonInfo(ctx);
+  return [
+    el('div', { class: 'r-clock' }, clockText()),
+    el('h1', {}, info.title),
+    info.topic ? el('p', { class: 'r-topic' }, info.topic) : null,
+    s.notice ? el('p', { class: 'r-notice' }, s.notice) : null,
+    ...extra,
+  ].filter(Boolean);
 }
 
 // ---------- 학생 수업 화면 ----------
@@ -358,26 +560,46 @@ async function student(view, ctx) {
   const uid = fb.au.currentUser?.uid;
   if (!uid) { location.replace(`${ctx.base.href}#join`); return; }
 
-  view.root.append(el('div', { class: 'r-chip' }, `${me.cls}반 ${me.num}번`));
+  const status = el('span', { class: 'r-status' });
+  view.root.append(el('div', { class: 'r-chip' }, `${me.cls}반 ${me.num}번`, status));
   const full = fullButton();
   if (full) view.root.append(full);
 
-  // 수업 중에는 움직이는 자료를 교사가 조작해요.
-  for (const s of view.slides) if (s.dataset.type === 'anim') s.inert = true;
+  // 함께보기가 켜져 있으면 선생님 화면을 따라가고, 꺼져 있으면 넘기기 막대가 나와요.
+  let together = true, told = false, waiting = '';
+  const bar = navBar(view, (step) => {
+    const i = view.index + step;
+    if (!together && i >= 0 && i < view.slides.length) view.show(i);
+  });
+  zoomTools(view, bar, { allowed: () => !together });
+  bar.hidden = true;
+  const anims = view.pages.filter((s) => s.dataset.type === 'anim');
+  const setTogether = (on) => {
+    together = on;
+    bar.hidden = on;
+    if (on) view.pick(null);
+    for (const s of anims) s.inert = on; // 함께보기 중에는 움직이는 자료를 교사가 조작해요
+  };
+  setTogether(true);
   const sync = animSync(view, fb), ease = easeHeavy(view);
-  let told = false;
   const at = follow(view, ctx, fb, me.cls, {
+    together: () => together,
     onSession(s) {
       if (!s?.live || s.code !== me.code) { leave(); return false; }
-      view.cover();
+      const on = s.together !== false;
+      if (on !== together) { setTogether(on); sync.forget(); }
+      status.textContent = s.wait ? '수업 기다리는 중' : on ? '선생님 따라보기 중' : '스스로 보는 중';
+      const key = s.wait ? `${s.lesson}|${s.notice || ''}` : '';
+      if (key !== waiting || (!key && view.lid)) { waiting = key; view.cover(...(key ? waitScreen(ctx, s, el('small', {}, '곧 수업을 시작해요')) : [])); }
       if (!told) { told = true; view.toast('수업 중에 다른 앱이나 탭으로 가면 선생님 화면에 빨간 표시가 켜져요.', 6000); }
     },
-    onShown: (s) => sync.apply(s.anim, ease),
+    onShown(s) { if (together) { view.look(s.view); sync.apply(s.anim, ease); } },
     onDenied: leave,
   });
   // 접속 상태: 끊기면 서버가 지우고, 다시 이어지면 다시 써요.
   // 화면을 벗어나면 그 시각(away)을 바로 적어요. 숨은 화면에서는 시계가 느려져서, 몇 초가 지났는지는 조작판이 세요.
   let away = false;
+  const seat = at(`presence/${me.num}/${uid}`);
   const mark = () => fb.db.set(seat, { at: fb.db.serverTimestamp(), ...(away && { away: fb.db.serverTimestamp() }) });
   const look = () => {
     const now = document.hidden || !document.hasFocus();
@@ -389,7 +611,6 @@ async function student(view, ctx) {
   addEventListener('blur', look);
   addEventListener('focus', look);
   setInterval(look, 1000);
-  const seat = at(`presence/${me.num}/${uid}`);
   fb.db.onValue(fb.at('.info/connected'), async (s) => {
     if (!s.val()) return;
     try {
@@ -404,155 +625,359 @@ async function student(view, ctx) {
 async function presenter(view, ctx) {
   const cls = ctx.params.get('class');
   // 조작판 안에 든 화면에는 돌아가는 버튼이 필요 없어요.
+  const inPanel = ctx.params.has('panel');
   const panelUrl = new URL(`teacher.html?course=${ctx.base.pathname.split('/').filter(Boolean).pop()}`, import.meta.url).href;
-  const back = () => (ctx.params.has('panel') ? null : el('a', { class: 'r-btn', href: panelUrl }, '조작판으로 가기'));
+  const back = () => (inPanel ? null : el('a', { class: 'r-btn', href: panelUrl }, '조작판으로 가기'));
   view.cover('수업 화면을 여는 중이에요…');
   const fb = await connect('teacher');
   if (!fb.au.currentUser || !/^\d+$/.test(cls || '')) {
-    view.cover('교사 조작판에서 로그인하고 TV 화면을 열어 주세요.', el('a', { class: 'r-btn r-primary', href: panelUrl }, '교사 조작판 열기'));
+    view.cover('교사 조작판에서 로그인하고 발표 화면을 열어 주세요.', el('a', { class: 'r-btn r-primary', href: panelUrl }, '교사 조작판 열기'));
     return;
   }
   const failed = () => view.toast('저장하지 못했어요. 교사 계정으로 로그인했는지 확인해 주세요.');
   let session = null;
   const root = `${ctx.course.id}/classes/${cls}`;
+  const push = (changes) => fb.db.update(fb.at(root), changes).catch(failed);
 
-  const sync = animSync(view, fb, (state) => { if (session?.live) fb.db.set(fb.at(`${root}/session/anim`), state).catch(failed); });
+  const sync = animSync(view, fb, (state) => { if (session?.live) push({ 'session/anim': state }); });
   // 움직이는 자료를 누르거나 끌면, 자료가 바뀐 뒤의 상태를 보내요(끄는 동안은 0.15초에 한 번).
   let wait = 0;
   const touched = (e) => {
-    if (wait || (e.type === 'pointermove' && !e.buttons) || !e.target.closest?.('section.slide')) return;
+    if (wait || view.tool === 'hand' || (e.type === 'pointermove' && !e.buttons) || !e.target.closest?.('section.slide')) return;
     wait = setTimeout(() => { wait = 0; sync.send(); }, e.type === 'click' ? 0 : 150);
   };
   for (const type of ['click', 'input', 'change', 'pointermove', 'pointerup']) view.stage.addEventListener(type, touched, true);
 
   let steered = null;
+  // 다른 장으로 갈 때 함께 바꾸는 것들
+  const goTo = (id) => {
+    steered = id;
+    return {
+      'session/slide': id, 'session/wait': null, 'session/showCode': null, 'session/anim': null, 'session/view': null,
+      [`progress/${ctx.lesson}`]: { lastSlide: id, date: new Date().toLocaleDateString('sv') },
+    };
+  };
   const go = (step) => {
     const to = view.slides[view.index + step];
-    if (!to || !session?.live) return;
-    steered = to.dataset.id;
-    fb.db.update(fb.at(root), {
-      'session/slide': to.dataset.id,
-      'session/showCode': null,
-      'session/anim': null,
-      [`progress/${ctx.lesson}`]: { lastSlide: to.dataset.id, date: new Date().toLocaleDateString('sv') },
-    }).catch(failed);
+    if (!session?.live) return;
+    // 대기 화면이나 코드 화면에서는 먼저 지금 장을 보여 줘요.
+    if (session.wait || session.showCode) { push({ 'session/wait': null, 'session/showCode': null }); return; }
+    if (!to) return;
+    zooms.stop();
+    push(goTo(to.dataset.id));
   };
-  const bar = navBar(view, go, ctx.params.has('panel') ? [] : [
+  const bar = navBar(view, go, inPanel ? [] : [
     el('a', { href: panelUrl, 'aria-label': '조작판으로 가기', title: '조작판으로 가기', html: ICON.home }),
-    el('span', { class: 'r-sep' }),
+    sep(),
   ]);
-  const chip = el('button', { class: 'r-chip', type: 'button', hidden: true, onclick: () => fb.db.set(fb.at(`${root}/session/showCode`), true).catch(failed) });
-  view.root.append(chip);
-  if (!ctx.params.has('panel')) { const full = fullButton(); if (full) view.root.append(full); }
+  const chip = el('button', { class: 'r-chip', type: 'button', hidden: true, title: '코드 크게 보기', onclick: () => push({ 'session/showCode': true }) });
+  const joint = el('button', { class: 'r-chip r-joint', type: 'button', hidden: true, onclick: () => push({ 'session/together': session?.together === false ? null : false }) });
+  view.root.append(el('div', { class: 'r-corner' }, inPanel ? null : fullButton(), joint, chip));
+
+  // 대기 화면에 보일 접속·미접속 번호. 대기 화면에서만 써요(수업 중 TV에는 학생 정보를 띄우지 않아요).
+  let present = {}, size = NUMS, lid = '';
+  const numbers = el('div', { class: 'r-present' });
+  const drawNumbers = () => {
+    const on = (n) => Object.keys(present[n] || {}).length > 0;
+    const all = Array.from({ length: NUMS }, (_, i) => i + 1).filter((n) => n <= size || on(n));
+    numbers.replaceChildren(
+      el('p', {}, `접속 ${all.filter(on).length}명 · 미접속 ${all.filter((n) => !on(n)).length}명`),
+      el('div', {}, ...all.map((n) => el('span', { class: on(n) ? 'on' : null }, String(n)))));
+  };
+  fb.db.onValue(fb.at(`${ctx.course.id}/roster/${cls}/count`), (s) => { size = s.val() || NUMS; drawNumbers(); }, () => {});
+  let stopNumbers = null;
 
   const at = follow(view, ctx, fb, cls, {
     onSession(s) {
       session = s;
-      chip.hidden = !s?.live;
+      chip.hidden = joint.hidden = !s?.live;
       if (!s?.live) {
+        lid = 'end';
+        stopNumbers?.(); stopNumbers = null;
         view.cover('수업이 끝났어요.', el('small', {}, '조작판에서 수업을 시작하면 이어서 열려요.'), back());
         return false;
       }
       chip.textContent = `${cls}반 · 코드 ${s.code}`;
-      if (s.showCode) {
-        view.cover(`${cls}반 수업 코드`, el('b', {}, s.code), el('small', {}, "'수업 들어가기'를 누르고 코드를 넣어 주세요"),
-          el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => fb.db.set(fb.at(`${root}/session/showCode`), null).catch(failed) }, '수업 화면 보기'), back());
-      } else view.cover();
+      joint.textContent = s.together === false ? '함께보기 꺼짐' : '함께보기 켜짐';
+      joint.setAttribute('aria-pressed', s.together !== false);
+      const key = s.wait ? `wait|${s.code}|${s.lesson}|${s.notice || ''}` : s.showCode ? `code|${s.code}` : '';
+      if (key === lid && (key || !view.lid)) return;
+      lid = key;
+      const start = el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => push({ 'session/wait': null, 'session/showCode': null }) }, '수업 화면 보기');
+      const how = el('small', {}, "'수업 들어가기'를 누르고 코드를 넣어 주세요");
+      if (s.wait) {
+        stopNumbers ??= fb.db.onValue(fb.at(`${root}/presence`), (p) => { present = p.val() || {}; drawNumbers(); });
+        view.cover(...waitScreen(ctx, s, el('div', { class: 'r-code' }, el('span', {}, `${cls}반 수업 코드`), el('b', {}, s.code), how), numbers, el('div', { class: 'r-actions' }, start, back())));
+        view.lid.classList.add('r-wait');
+        return;
+      }
+      stopNumbers?.(); stopNumbers = null;
+      if (s.showCode) view.cover(`${cls}반 수업 코드`, el('b', {}, s.code), how, start, back());
+      else view.cover();
     },
     onShown(s) {
+      if (!zooms.busy()) view.look(s.view);
       sync.apply(s.anim);
       if (steered === view.id) { steered = null; sync.send(); } // 넘긴 창이 자료의 첫 상태를 알려요
     },
     onDenied: () => view.cover('이 계정으로는 수업을 조작할 수 없어요.', el('small', {}, '교사 계정으로 다시 로그인해 주세요.'), back()),
   });
   penTools(view, bar, {
-    save: (slide, stroke) => fb.db.set(fb.db.push(at(`ink/${ctx.lesson}/${slide}/teacher`)), stroke).catch(failed),
-    erase: (slide, id) => fb.db.remove(at(`ink/${ctx.lesson}/${slide}/teacher/${id}`)).catch(failed),
-    clear: (slide) => fb.db.remove(at(`ink/${ctx.lesson}/${slide}/teacher`)).catch(failed),
+    key: () => fb.db.push(at('ink')).key,
+    write: (slide, changes) => fb.db.update(at(`ink/${ctx.lesson}/${slide}`), changes).catch(failed),
   });
+  const zooms = zoomTools(view, bar, {
+    changed: (v) => { if (session?.live) push({ 'session/view': v.z === 1 && v.x === FIT.x && v.y === FIT.y ? null : { z: +v.z.toFixed(3), x: Math.round(v.x), y: Math.round(v.y) } }); },
+  });
+
+  // ----- 빈 판서 장 -----
+  const addBoard = el('button', { type: 'button', 'aria-label': '빈 판서 장 끼우기', title: '빈 판서 장 끼우기', html: ICON.board, onclick: () => {
+    if (!session?.live) return;
+    const id = `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+    zooms.stop();
+    push({ [`boards/${ctx.lesson}/${id}`]: { after: view.id, at: fb.db.serverTimestamp() }, ...goTo(id) });
+  } });
+  const dropBoard = sureButton('이 장 빼기', '필기까지 지울까요?', () => {
+    const id = view.id, i = view.index, before = view.slides[i - 1].dataset.id;
+    const changes = { [`boards/${ctx.lesson}/${id}`]: null, [`ink/${ctx.lesson}/${id}`]: null, ...goTo(before) };
+    // 이 장 뒤에 끼운 장은 앞 장에 이어 붙여요.
+    for (const [other, b] of Object.entries(boards)) if (b.after === id) changes[`boards/${ctx.lesson}/${other}/after`] = before;
+    push(changes);
+  });
+  let boards = {};
+  fb.db.onValue(at(`boards/${ctx.lesson}`), (s) => { boards = s.val() || {}; });
+  const paint = () => { dropBoard.reset(); dropBoard.hidden = !view.slide?.classList.contains('r-board'); };
+  view.listeners.push(paint);
+  paint();
+  bar.row.append(sep(), addBoard, dropBoard);
 }
 
-// ---------- 펜 ----------
+// 두 번 눌러야 되는 버튼(3초 안에 다시 누르기)
+function sureButton(label, ask, act) {
+  let timer = null;
+  const reset = () => { clearTimeout(timer); timer = null; button.textContent = label; button.classList.remove('r-sure'); };
+  const button = el('button', { type: 'button', onclick: () => {
+    if (timer) { reset(); act(); return; }
+    button.textContent = ask;
+    button.classList.add('r-sure');
+    timer = setTimeout(reset, 3000);
+  } }, label);
+  button.reset = reset;
+  return button;
+}
+
+// ---------- 펜·글상자 ----------
+const NOTE_SIZES = [32, 44, 64];
+
 function penTools(view, bar, db) {
   const live = el('canvas', { class: 'r-live' });
   const ctx = live.getContext('2d', { desynchronized: true });
-  view.stage.append(live);
-  view.onfit = () => view.size(live, ctx);
-  view.onfit();
+  view.canvas.after(live);
+  view.onfit = () => { view.size(live); view.aim(ctx); };
+  view.onplace = () => { if (pointer === null) view.wipe(ctx); };
 
-  let tool = null, tone = 0, width = WIDTHS[1], pointer = null, points = [], raw = [], slide = null;
+  let tone = 0, step = 1, dash = false, pointer = null, raw = [], slide = null, rubbed = null;
   const color = () => PENS[view.theme][tone];
+  const drawing = () => view.tool === 'pen' || view.tool === 'marker';
+  const style = () => (view.tool === 'marker'
+    ? { color: color(), width: WIDTHS[step] * 4, hi: true }
+    : { color: color(), width: WIDTHS[step], ...(dash && { dash: true }) });
 
-  const pen = el('button', { type: 'button', 'aria-label': '펜', html: ICON.pen, onclick: () => pick(tool === 'pen' ? null : 'pen') });
-  const eraser = el('button', { type: 'button', 'aria-label': '지우개', html: ICON.eraser, onclick: () => pick(tool === 'eraser' ? null : 'eraser') });
-  const colors = PENS.light.map((_, i) => el('button', { class: 'r-color', type: 'button', 'aria-label': `펜 색 ${i + 1}`, onclick: () => { tone = i; pick('pen'); } }, el('span', { class: 'r-dot' })));
-  const widths = WIDTHS.map((w, i) => el('button', { class: 'r-color r-width', type: 'button', 'aria-label': `굵기 ${['가늘게', '보통', '굵게'][i]}`, onclick: () => { width = w; pick('pen'); } },
+  // ----- 되돌리기: 슬라이드마다 따로, 이 창에서 한 일만 -----
+  const past = new Map();
+  const book = (id = view.id) => { if (!past.has(id)) past.set(id, { undo: [], redo: [] }); return past.get(id); };
+  const note = (id, forward, backward) => { const b = book(id); b.undo.push({ forward, backward }); if (b.undo.length > 50) b.undo.shift(); b.redo = []; paint(); };
+  const act = (id, forward, backward) => { db.write(id, forward); note(id, forward, backward); };
+  const turn = (from, to, way) => { const b = book(), op = b[from].pop(); if (!op) return; b[to].push(op); db.write(view.id, op[way]); paint(); };
+  const undoIt = () => turn('undo', 'redo', 'backward'), redoIt = () => turn('redo', 'undo', 'forward');
+
+  const button = (name, html, onclick) => el('button', { type: 'button', 'aria-label': name, title: name, html, onclick });
+  const pick = (t) => view.pick(view.tool === t ? null : t);
+  const tools = { pen: ['펜', ICON.pen], marker: ['형광펜', ICON.marker], eraser: ['지우개', ICON.eraser], text: ['글상자', ICON.text], memo: ['메모', ICON.memo] };
+  const toolButtons = Object.entries(tools).map(([t, [name, html]]) => { const b = button(name, html, () => pick(t)); b.tool = t; return b; });
+  const undo = button('되돌리기', ICON.undo, undoIt), redo = button('다시하기', ICON.redo, redoIt);
+  bar.row.append(sep(), ...toolButtons, sep(), undo, redo);
+
+  const colors = PENS.light.map((_, i) => el('button', { class: 'r-color', type: 'button', 'aria-label': `색 ${i + 1}`, onclick: () => { tone = i; paint(); } }, el('span', { class: 'r-dot' })));
+  const widths = WIDTHS.map((_, i) => el('button', { class: 'r-color', type: 'button', 'aria-label': `굵기 ${['가늘게', '보통', '굵게'][i]}`, onclick: () => { step = i; paint(); } },
     el('span', { style: `display:block;width:24px;height:${[2, 5, 10][i]}px;border-radius:5px;background:currentColor` })));
-  let sure;
-  const clear = el('button', { type: 'button', onclick: () => {
-    if (sure) { reset(); db.clear(view.id); return; }
-    clear.textContent = '정말 지울까요?';
-    clear.classList.add('r-sure');
-    sure = setTimeout(reset, 3000);
-  } }, '전체 지우기');
-  const reset = () => { clearTimeout(sure); sure = null; clear.textContent = '전체 지우기'; clear.classList.remove('r-sure'); };
-  bar.append(el('span', { class: 'r-sep' }), pen, ...colors, ...widths, eraser, clear);
+  const dashed = el('button', { type: 'button', onclick: () => { dash = !dash; paint(); } }, '점선');
+  const clear = sureButton('전체 지우기', '정말 지울까요?', () => {
+    const id = view.id, back = {};
+    for (const [k, s] of view.strokes()) back[`teacher/${k}`] = s.data;
+    for (const [k, d] of view.texts()) back[`texts/${k}`] = d;
+    if (Object.keys(back).length) act(id, Object.fromEntries(Object.keys(back).map((k) => [k, null])), back);
+  });
+  const extra = el('div', { class: 'r-row2', hidden: true }, ...colors, ...widths, dashed, clear);
+  bar.prepend(extra);
 
   function paint() {
-    pen.setAttribute('aria-pressed', tool === 'pen');
-    eraser.setAttribute('aria-pressed', tool === 'eraser');
-    colors.forEach((b, i) => { b.firstChild.style.background = PENS[view.theme][i]; b.setAttribute('aria-pressed', tool === 'pen' && tone === i); });
-    widths.forEach((b, i) => b.setAttribute('aria-pressed', tool === 'pen' && width === WIDTHS[i]));
-    live.classList.toggle('r-drawing', !!tool);
+    for (const b of toolButtons) b.setAttribute('aria-pressed', view.tool === b.tool);
+    colors.forEach((b, i) => { b.firstChild.style.background = PENS[view.theme][i]; b.setAttribute('aria-pressed', tone === i); b.hidden = view.tool === 'eraser' || view.tool === 'memo'; });
+    widths.forEach((b, i) => { b.setAttribute('aria-pressed', step === i); b.hidden = view.tool === 'eraser'; });
+    dashed.hidden = view.tool !== 'pen';
+    dashed.setAttribute('aria-pressed', dash);
+    extra.hidden = !view.tool || view.tool === 'hand';
+    undo.disabled = !book().undo.length;
+    redo.disabled = !book().redo.length;
+    live.classList.toggle('r-drawing', drawing() || view.tool === 'eraser');
+    view.noteLayer.classList.toggle('r-edit', view.tool === 'text' || view.tool === 'memo');
   }
-  function pick(next) { tool = next; paint(); }
-  view.listeners.push(() => { cancel(); reset(); paint(); });
+  view.toolListeners.push(() => { finishNote(); cancel(); clear.reset(); paint(); });
+  view.listeners.push(() => { if (edit && edit.slide !== view.id) finishNote(); if (slide !== view.id) cancel(); clear.reset(); paint(); });
 
-  const spot = (e) => {
-    const box = view.stage.getBoundingClientRect();
-    const fix = (v, max) => Math.max(0, Math.min(max, Math.round(v / view.scale)));
-    return [fix(e.clientX - box.left, W), fix(e.clientY - box.top, H)];
-  };
-  const wipe = (from, to) => {
+  // ----- 획 -----
+  function cancel() {
+    if (rubbed && Object.keys(rubbed).length) note(slide, Object.fromEntries(Object.keys(rubbed).map((k) => [k, null])), rubbed);
+    rubbed = null; pointer = null; raw = [];
+    view.wipe(ctx);
+  }
+  const rub = (from, to) => {
+    const gone = {};
     for (const [id, s] of view.strokes(slide)) {
-      const reach = 14 + s.width / 2, p = s.points;
-      const hit = p.some((q, i) => segDist(q, from, to) < reach || (i > 0 && segDist(to, p[i - 1], q) < reach));
-      if (hit) db.erase(slide, id);
+      const reach = 14 / Math.min(view.view.z, 1.5) + s.width / 2, p = s.points;
+      if (p.some((q, i) => segDist(q, from, to) < reach || (i > 0 && segDist(to, p[i - 1], q) < reach))) gone[`teacher/${id}`] = s.data;
     }
+    for (const n of view.noteLayer.children) {
+      const x = n.offsetLeft, y = n.offsetTop;
+      if (to[0] > x && to[0] < x + n.offsetWidth && to[1] > y && to[1] < y + n.offsetHeight) gone[`texts/${n.dataset.note}`] = view.texts(slide).get(n.dataset.note);
+    }
+    const keys = Object.keys(gone);
+    if (!keys.length) return;
+    Object.assign(rubbed, gone);
+    db.write(slide, Object.fromEntries(keys.map((k) => [k, null])));
   };
-  function cancel() { pointer = null; raw = []; points = []; ctx.clearRect(0, 0, W, H); }
-
   live.addEventListener('pointerdown', (e) => {
-    if (!tool || pointer !== null || e.button > 0) return;
+    if (pointer !== null || e.button > 0) return;
     e.preventDefault();
     pointer = e.pointerId;
     live.setPointerCapture(pointer);
     slide = view.id;
-    raw = [spot(e)];
-    if (tool === 'eraser') wipe(raw[0], raw[0]);
-    else { pencil(ctx, color(), width); ctx.beginPath(); ctx.arc(...raw[0], width / 2, 0, 7); ctx.fill(); }
+    raw = [view.spot(e)];
+    if (view.tool === 'eraser') { rubbed = {}; rub(raw[0], raw[0]); return; }
+    view.aim(ctx);
+    pencil(ctx, style());
+    ctx.setLineDash([]);
+    if (view.tool === 'marker') return;
+    ctx.beginPath(); ctx.arc(...raw[0], WIDTHS[step] / 2, 0, 7); ctx.fill();
   });
   live.addEventListener('pointermove', (e) => {
     if (e.pointerId !== pointer) return;
     const more = e.getCoalescedEvents?.() ?? [];
-    points = (more.length ? more : [e]).map(spot);
+    const points = (more.length ? more : [e]).map((p) => view.spot(p));
     let last = raw[raw.length - 1];
-    if (tool === 'eraser') {
-      for (const p of points) { wipe(last, p); last = p; }
+    if (view.tool === 'eraser') {
+      for (const p of points) { rub(last, p); last = p; }
       raw = [last];
       return;
     }
+    const from = raw.length - 1;
+    for (const p of points) if (p[0] !== last[0] || p[1] !== last[1]) { raw.push(p); last = p; }
+    // 형광펜·점선은 이어 그리면 겹친 자리가 진해지거나 점이 어긋나서, 획 전체를 다시 그려요.
+    // 화면이 바뀔 때마다 한 번만, 획이 지나간 네모만 지우고 그려서 느린 기기에서도 가벼워요.
+    if (view.tool === 'marker' || dash) { again ||= requestAnimationFrame(drawWhole); return; }
     ctx.beginPath();
-    ctx.moveTo(...last);
-    for (const p of points) if (p[0] !== last[0] || p[1] !== last[1]) { ctx.lineTo(...p); raw.push(p); last = p; }
+    ctx.moveTo(...raw[from]);
+    for (let i = from + 1; i < raw.length; i++) ctx.lineTo(...raw[i]);
     ctx.stroke();
   });
+  let again = 0;
+  function drawWhole() {
+    again = 0;
+    if (pointer === null || !raw.length) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of raw) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const look = style(), pad = look.width;
+    ctx.clearRect(x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad);
+    pencil(ctx, look);
+    ctx.beginPath();
+    ctx.moveTo(...raw[0]);
+    for (let i = 1; i < raw.length; i++) ctx.lineTo(...raw[i]);
+    ctx.stroke();
+  }
   live.addEventListener('pointerup', (e) => {
     if (e.pointerId !== pointer) return;
-    if (tool === 'pen') db.save(slide, { pts: encode(simplify(raw)), color: color(), width });
+    if (drawing()) {
+      const id = `teacher/${db.key()}`;
+      act(slide, { [id]: { pts: encode(simplify(raw)), ...style() } }, { [id]: null });
+    }
     cancel();
   });
   live.addEventListener('pointercancel', (e) => { if (e.pointerId === pointer) cancel(); });
+
+  // ----- 글상자와 메모: 빈 곳을 누르면 새로, 있는 글을 누르면 고치기, 끌면 옮기기 -----
+  let edit = null, drag = null, closing = false;
+  const read = (n) => n.innerText.replace(/\n$/, '').slice(0, 500);
+  function finishNote() {
+    if (!edit) return;
+    const { node, id, slide: where, before, data, sent } = edit;
+    clearTimeout(edit.timer);
+    edit = null;
+    const text = read(node);
+    node.contentEditable = 'false';
+    node.remove();
+    const after = text.trim() ? { ...data, text } : null;
+    const key = `texts/${id}`;
+    view.note(where, id, after);
+    if (JSON.stringify(after) !== JSON.stringify(before)) act(where, { [key]: after }, { [key]: before });
+    else if (sent) db.write(where, { [key]: after }); // 쓰는 동안 보낸 글을 원래대로
+  }
+  const openNote = (id, data, before) => {
+    finishNote();
+    [...view.noteLayer.children].find((n) => n.dataset.note === id)?.remove();
+    const node = view.noteNode(id, data);
+    // 줄바꿈이 어디서나 같게 글자만 받아요.
+    try { node.contentEditable = 'plaintext-only'; } catch { node.contentEditable = 'true'; }
+    node.spellcheck = false;
+    edit = { node, id, slide: view.id, data, before, timer: 0 };
+    view.noteLayer.append(node);
+    node.focus();
+    getSelection().selectAllChildren(node); getSelection().collapseToEnd();
+    node.addEventListener('blur', () => { if (edit?.node === node) finishNote(); });
+    node.addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
+    // 쓰는 동안에도 학생에게 조금씩 보여요.
+    node.addEventListener('input', () => {
+      const mine = edit;
+      if (!mine || mine.timer) return;
+      mine.timer = setTimeout(() => { mine.timer = 0; const text = read(node); if (edit === mine && text.trim()) { mine.sent = true; db.write(mine.slide, { [`texts/${id}`]: { ...data, text } }); } }, 600);
+    });
+  };
+  const layer = view.noteLayer;
+  layer.addEventListener('pointerdown', (e) => {
+    closing = !!edit;
+    const n = e.target.closest('.r-note');
+    if (!n || n.isContentEditable || e.button > 0) return;
+    const [x, y] = view.spot(e);
+    drag = { n, id: n.dataset.note, x, y, data: view.texts().get(n.dataset.note), moved: false };
+    layer.setPointerCapture(e.pointerId);
+  });
+  layer.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const [x, y] = view.spot(e), dx = x - drag.x, dy = y - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) * view.scale < 6) return;
+    drag.moved = true;
+    drag.to = { x: clamp(drag.data.x + dx, -W / 2, W * 1.5 - 40), y: clamp(drag.data.y + dy, 0, H - 40) };
+    drag.n.style.left = `${drag.to.x}px`; drag.n.style.top = `${drag.to.y}px`;
+  });
+  layer.addEventListener('pointercancel', () => { if (drag) { view.note(view.id, drag.id, drag.data); drag = null; } });
+  layer.addEventListener('click', (e) => {
+    const d = drag;
+    drag = null;
+    if (d?.moved) { act(view.id, { [`texts/${d.id}`]: { ...d.data, ...d.to } }, { [`texts/${d.id}`]: d.data }); return; }
+    if (d) { if (d.data) openNote(d.id, d.data, d.data); return; }
+    if (e.target.closest('.r-note')) return;
+    if (edit || closing) { finishNote(); return; } // 쓰던 글을 끝내는 누르기
+    const [x, y] = view.spot(e), memo = view.tool === 'memo';
+    openNote(db.key(), { x: Math.min(x, W * 1.5 - 40), y: Math.min(y, H - 40), text: '', by: 't', size: memo ? NOTE_SIZES[step] * 0.75 : NOTE_SIZES[step], color: color(), ...(memo && { memo: true }) }, null);
+  });
+
+  addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || typing(e.target)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoIt(); }
+    if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redoIt(); }
+  });
+  view.onfit();
   paint();
 }
 
@@ -653,6 +1078,8 @@ async function lesson() {
   const base = new URL('..', location.href);
   const params = new URLSearchParams(location.search);
   const id = location.pathname.split('/').pop().replace(/\.html$/, '');
+  // 복습 모드는 차시 목록을 기다리지 않고 첫 장부터 보여 줘요.
+  if (!params.has('live')) view.show(decodeURIComponent(location.hash.slice(1)));
   try {
     const course = await loadCourse(base);
     const ctx = { base, params, course, lesson: id, meKey: `resonance.${course.id}.me` };

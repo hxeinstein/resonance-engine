@@ -4,7 +4,7 @@
 import { mkdir, path, HERE, SITE, check, sleep, db, authCall, stranger, context, slow, normal, current, spy, inkPixels, panel, startClass, endClass, typeCode, join, draw, finish } from './setup.mjs';
 
 let { tv, code } = await startClass(1);
-check('기능', "'수업 시작' 때 TV에 4자리 코드가 크게", /^\d{4}$/.test(code), `코드 ${code}`);
+check('기능', "'수업 시작' 때 TV 대기 화면에 4자리 코드", /^\d{4}$/.test(code), `코드 ${code}`);
 await mkdir(path.join(HERE, 'shots'), { recursive: true });
 await tv.screenshot({ path: path.join(HERE, 'shots/tv-code.png') });
 
@@ -20,7 +20,7 @@ await panel.screenshot({ path: path.join(HERE, 'shots/panel.png') });
 const before = await current(students[0]);
 await students[0].keyboard.press('ArrowRight');
 await sleep(300);
-check('기능', '학생은 수업 중에 혼자 못 넘김', (await current(students[0])) === before && (await students[0].locator('.r-bar').count()) === 0, '화살표 무시, 넘기기 버튼 없음');
+check('기능', '학생은 수업 중에 혼자 못 넘김', (await current(students[0])) === before && !(await students[0].locator('.r-bar').isVisible()), '화살표 무시, 넘기기 버튼 없음');
 
 // ---------- ① 넘기기 1초 ----------
 async function flips(label, group) {
@@ -97,10 +97,10 @@ await lone.waitForURL(/#join/);
 check('③', '코드 없이 수업 주소로 바로 열기', true, '코드 입력 화면으로 돌아감');
 
 // ---------- 차시 바꾸기 ----------
-await panel.locator('select').selectOption('1-1-02');
+await panel.getByLabel('차시').selectOption('1-1-02');
 await Promise.all([tv, students[0]].map((p) => p.waitForURL(/1-1-02/)));
 check('기능', '차시를 바꾸면 TV와 학생이 함께 이동', true, '1-1-01 → 1-1-02');
-await panel.locator('select').selectOption('1-1-01');
+await panel.getByLabel('차시').selectOption('1-1-01');
 await Promise.all([tv, ...students].map((p) => p.waitForURL(/1-1-01/)));
 await tv.waitForFunction(() => document.querySelector('.slide.r-on')?.dataset.id === 's02');
 await tv.keyboard.press('ArrowRight'); await sleep(300); // s03에서 끝내기

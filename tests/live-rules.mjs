@@ -13,6 +13,12 @@ const tries = [
   ['교사 필기 쓰기', 'POST', 'sci1/classes/1/ink/1-1-01/s01/teacher', { pts: '1,1,2,2', color: '#000', width: 4 }],
   ['코드 없이 입장하기', 'PUT', `sci1/classes/1/members/${me.localId}`, { num: 1, code: '0000' }],
   ['다른 경로에 쓰기', 'PUT', 'other/x', 1],
+  ['함께보기 끄기', 'PUT', 'sci1/classes/1/session/together', false],
+  ['판서 장 끼우기', 'PUT', 'sci1/classes/1/boards/1-1-01/bx', { after: 's01', at: now }],
+  ['교사 글상자 쓰기', 'PUT', 'sci1/classes/1/ink/1-1-01/s01/texts/x', { x: 1, y: 1, text: 'a', size: 32, color: '#000000' }],
+  ['활동지 읽기', 'GET', 'sci1/classes/1/sheets/1-1-01/s04/1'],
+  ['활동지 쓰기', 'PUT', 'sci1/classes/1/sheets/1-1-01/s04/1/blanks/s04-why', 'a'],
+  ['인원수 바꾸기', 'PUT', 'sci1/roster/1/count', 3],
 ];
 let bad = 0;
 for (const [who, token] of [['로그인 안 함', ''], ['익명 학생', me.idToken]]) {
@@ -20,5 +26,5 @@ for (const [who, token] of [['로그인 안 함', ''], ['익명 학생', me.idTo
   got.forEach((s, i) => { if (s !== 401) bad++; console.log(`${s === 401 ? '막힘' : '열림!'} ${s} | ${who} | ${tries[i][0]}`); });
 }
 await auth('delete', { idToken: me.idToken });
-console.log(bad ? `문제 ${bad}개` : '20개 모두 막힘');
+console.log(bad ? `문제 ${bad}개` : `${tries.length * 2}개 모두 막힘`);
 process.exit(bad ? 1 : 0);
