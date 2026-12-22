@@ -1,8 +1,8 @@
 {
   "rules": {
     "$subject": {
-      ".read": "auth != null && auth.uid === 'TEACHER_UID'",
-      ".write": "auth != null && auth.uid === 'TEACHER_UID'",
+      ".read": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
+      ".write": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
       "codes": {
         "$code": {
           ".read": "auth != null",
