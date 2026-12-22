@@ -1,0 +1,142 @@
+// 자동 시험 준비: 에뮬레이터, 창, 교사 로그인. run.mjs와 focus.mjs가 함께 써요(한 번에 하나씩 실행해요).
+import { chromium } from 'playwright';
+import { readFile, mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../..');
+const SITE = 'https://hxeinstein.github.io';
+const AUTH = 'http://127.0.0.1:9099', DB = 'http://127.0.0.1:9000', NS = 'demo-resonance-default-rtdb';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const results = [];
+const check = (group, name, ok, detail = '') => { results.push({ group, name, ok, detail }); console.log(`${ok ? '통과' : '실패'} | ${group} | ${name} | ${detail}`); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const admin = { Authorization: 'Bearer owner' };
+
+const db = async (p, method = 'GET', body, token) => {
+  const q = new URLSearchParams({ ns: NS, ...(token ? { auth: token } : {}) });
+  const r = await fetch(`${DB}/${p}.json?${q}`, { method, headers: token === undefined ? admin : {}, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: r.status, data: await r.json().catch(() => null) };
+};
+const authCall = async (what, body) => (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:${what}?key=demo-key`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+const google = (email) => authCall('signInWithIdp', { requestUri: 'http://localhost', returnSecureToken: true, postBody: `providerId=google.com&id_token=${encodeURIComponent(JSON.stringify({ sub: email, email, email_verified: true }))}` });
+
+// ---------- 준비: 에뮬레이터 비우고, 실제와 같은 규칙을 시험용 교사 UID로 올리기 ----------
+await fetch(`${AUTH}/emulator/v1/projects/demo-resonance/accounts`, { method: 'DELETE', headers: admin });
+const teacher = await google('teacher@example.com');
+const stranger = await google('stranger@example.com');
+const rules = (await readFile(path.join(HERE, '../database.rules.json'), 'utf8')).replace(/auth\.uid === '[^']+'/g, `auth.uid === '${teacher.localId}'`);
+const put = await fetch(`${DB}/.settings/rules.json?ns=${NS}`, { method: 'PUT', headers: admin, body: rules });
+if (!put.ok) throw new Error(`규칙 오류: ${await put.text()}`);
+await db('', 'PUT', null);
+
+// 2반 지난 수업이 있는 상태로 시작
+const config = `export const firebaseConfig = { apiKey: 'demo-key', authDomain: 'demo-resonance.firebaseapp.com', databaseURL: '${DB}/?ns=${NS}', projectId: 'demo-resonance' };\nexport const emulator = { auth: '${AUTH}', db: ['127.0.0.1', 9000] };`;
+
+const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests'] });
+const errors = [];
+async function context(options = {}) {
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
+  // 실제 주소 그대로 열되, 내용은 내 폴더의 파일로 답해요.
+  await c.route(`${SITE}/**`, async (route) => {
+    const p = decodeURIComponent(new URL(route.request().url()).pathname);
+    if (p.endsWith('/firebase-config.js')) return route.fulfill({ contentType: TYPES['.js'], body: config });
+    let file = path.join(ROOT, p.endsWith('/') ? `${p}index.html` : p);
+    if (!existsSync(file) && p.endsWith('1-1-02.html')) file = path.join(ROOT, 'resonance-sci1/lessons/1-1-01.html'); // 차시 바꾸기 시험용
+    if (!existsSync(file)) return route.fulfill({ status: 404, body: '' });
+    let body = await readFile(file);
+    if (p.endsWith('/course.json')) body = String(body).replace('"18~21", "ready": false', '"18~21", "ready": true');
+    return route.fulfill({ contentType: `${TYPES[path.extname(file)] || 'application/octet-stream'}; charset=utf-8`, body });
+  });
+  c.on('page', (p) => { p.on('pageerror', (e) => errors.push(e.message)); });
+  return c;
+}
+// 창이 여러 개면 크롬의 '6배 느리게'가 덜 걸려요. 같은 계산이 실제로 6배 걸릴 때까지 세기를 올려요.
+const work = (page) => page.evaluate(() => { const f = () => { const t = performance.now(); let x = 0; for (let i = 0; i < 8e7; i++) x += Math.sqrt(i); return x && performance.now() - t; }; f(); return Math.min(f(), f()); });
+const slowers = new Map();
+async function slow(page, name) {
+  const cdp = await page.context().newCDPSession(page);
+  slowers.set(page, cdp);
+  const fast = await work(page);
+  let times = 0, rate = 6;
+  for (; rate <= 60; rate = Math.ceil(rate * 1.6)) {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+    times = (await work(page)) / fast;
+    if (times >= 6) break;
+  }
+  check('⑤', `${name}이 실제로 6배 넘게 느려졌는지`, times >= 6, `${times.toFixed(1)}배 (설정값 ${rate})`);
+}
+const normal = async (page) => { await slowers.get(page).send('Emulation.setCPUThrottlingRate', { rate: 1 }); };
+const current = (page) => page.evaluate(() => document.querySelector('.slide.r-on')?.dataset.id);
+// 화면이 실제로 바뀐 시각을 창 안에서 기록해요(모든 창이 같은 PC 시계를 써요).
+const spy = (page) => page.evaluate(() => {
+  window.__seen = {};
+  new MutationObserver(() => { const id = document.querySelector('.slide.r-on')?.dataset.id; if (id) window.__seen[id] ??= Date.now(); })
+    .observe(document.querySelector('.r-stage'), { subtree: true, attributes: true, attributeFilter: ['class'] });
+});
+const inkPixels = (page) => page.evaluate(() => {
+  const c = document.querySelector('canvas.r-ink'); if (c.hidden) return 0;
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+  return n;
+});
+
+// ---------- 교사 창 ----------
+const tc = await context();
+const panel = await tc.newPage();
+await panel.goto(`${SITE}/resonance-engine/teacher.html`);
+await panel.getByRole('button', { name: '구글 계정으로 로그인' }).waitFor();
+// 구글 창은 자동화할 수 없어서, 에뮬레이터의 가짜 구글 로그인으로 대신해요.
+const signIn = (page, email) => page.evaluate(async (mail) => {
+  const { connect } = await import('/resonance-engine/engine.js');
+  const fb = await connect('teacher');
+  await fb.auth.signInWithCredential(fb.au, fb.auth.GoogleAuthProvider.credential(JSON.stringify({ sub: mail, email: mail, email_verified: true })));
+}, email);
+await signIn(panel, 'stranger@example.com');
+await panel.getByText('이 계정은 교사 계정이 아니에요').waitFor();
+check('④', '다른 구글 계정은 조작판에 못 들어감', true, '안내가 나오고 로그아웃됨');
+await signIn(panel, 'teacher@example.com');
+
+async function startClass(n) {
+  await panel.getByRole('button', { name: `${n}반`, exact: true }).click();
+  const [tv] = await Promise.all([tc.waitForEvent('page'), panel.getByRole('button', { name: '수업 시작' }).click()]);
+  await tv.locator('.r-cover b').waitFor();
+  const code = await tv.locator('.r-cover b').innerText();
+  return { tv, code };
+}
+async function endClass(tv) {
+  await panel.getByRole('button', { name: '수업 끝' }).click();
+  await panel.getByRole('button', { name: '정말 끝낼까요?' }).click();
+  await panel.getByRole('button', { name: '수업 시작' }).waitFor();
+  await tv.close();
+}
+async function typeCode(page, code) {
+  await page.goto(`${SITE}/resonance-sci1/`);
+  await page.getByRole('button', { name: '수업 들어가기' }).click();
+  await page.locator('.r-join input').fill(code);
+  await page.getByRole('button', { name: '다음' }).click();
+}
+async function join(page, code, num) {
+  await typeCode(page, code);
+  await page.locator('.r-nums button', { hasText: new RegExp(`^${num}$`) }).click();
+  await page.getByRole('button', { name: '들어가기', exact: true }).click();
+  await page.waitForURL(/live=student/);
+  await page.locator('.slide.r-on').waitFor();
+  await page.locator('.r-cover').waitFor({ state: 'detached' });
+}
+async function draw(tv, [x0, y0, x1, y1], steps = 25) {
+  await tv.mouse.move(x0, y0); await tv.mouse.down();
+  for (let i = 1; i <= steps; i++) await tv.mouse.move(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps + 30 * Math.sin(i / 3));
+  await tv.mouse.up();
+}
+
+export async function finish() {
+  check('기타', '화면 스크립트 오류 없음', errors.length === 0, errors.slice(0, 3).join(' / ') || '0건');
+  await browser.close();
+  const bad = results.filter((r) => !r.ok).length;
+  console.log(`\n합계 ${results.length}개 중 ${results.length - bad}개 통과`);
+  process.exit(bad ? 1 : 0);
+}
+export { mkdir, path, HERE, SITE, DB, check, sleep, db, authCall, stranger, browser, errors, context, slow, normal, current, spy, inkPixels, tc, panel, startClass, endClass, typeCode, join, draw };

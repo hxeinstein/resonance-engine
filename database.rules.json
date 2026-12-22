@@ -30,6 +30,7 @@
                 ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child($subject + '/classes/' + $cls + '/session/live').val() === true && root.child($subject + '/classes/' + $cls + '/members/' + $uid + '/code').val() === root.child($subject + '/classes/' + $cls + '/session/code').val() && $num === '' + root.child($subject + '/classes/' + $cls + '/members/' + $uid + '/num').val()))",
                 ".validate": "newData.hasChildren(['at'])",
                 "at": { ".validate": "newData.isNumber()" },
+                "away": { ".validate": "newData.isNumber()" },
                 "$other": { ".validate": false }
               }
             }

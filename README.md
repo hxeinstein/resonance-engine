@@ -5,6 +5,7 @@
 - `engine.js`, `engine.css`: 슬라이드 보기, 넘기기, 필기, 화면 동기화
 - `teacher.html`: 교사 조작판
 - `firebase-config.js`: 실시간 DB 연결 정보(공개해도 되는 값)
+- `fonts/`: 기본 글꼴 Pretendard(SIL OFL 1.1)
 - `database.rules.json`: 보안 규칙. 고치면 Firebase 콘솔의 Realtime Database → 규칙에도 똑같이 붙여 넣어요.
 
 ## 차시 파일에 꼭 넣을 두 줄
@@ -19,9 +20,15 @@
 - 배경 밝기는 `<html data-theme="light">`처럼 적고, 한 장만 다르면 그 `section`에 적어요.
 - 무대는 1600×900이에요. 아래쪽 120px에는 중요한 내용을 두지 않아요.
 - `r-`로 시작하는 class는 엔진이 써요.
-- 슬라이드가 보일 때 그 `section`에 `slide:enter`, 떠날 때 `slide:leave` 이벤트가 와요. 움직이는 자료는 `slide:leave`에서 멈춰요.
+- 글꼴은 `font-family: var(--rs-font)`만 써요. 다른 웹폰트를 넣지 않아요.
+- 움직이는 자료(`anim`)는 `section._anim`에 `enter()`, `leave()`, `play()`, `pause()`, `reset()`, `getState()`, `setState(state)`를 둬요.
+  - `getState()`는 `{ playing: true, t: 3.2 }`처럼 JSON으로 바꿀 수 있는 값이에요. `t`는 초 단위 시점이고, 막대 값 같은 것은 이름을 붙여 더 넣어도 돼요.
+  - 재생 중이면 엔진이 늦어진 시간만큼 `t`를 더해서 `setState()`에 넣어요. 장면은 지난 프레임 수가 아니라 시각으로 계산해요.
+  - 수업 중에는 교사가 누르거나 끌 때만 상태를 보내고, 학생은 직접 조작하지 못해요.
 - 차시 파일을 올린 뒤 과목의 `course.json`에서 그 차시의 `ready`를 `true`로 바꾸면 목록에 열려요.
 
 ## 자동 시험
 
-`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 켜고 `node run.mjs`를 실행해요. 크롬이 설치돼 있어야 해요.
+`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 켜고 `node run.mjs`(1단계)와 `node focus.mjs`(집중 표시·움직이는 자료)를 하나씩 실행해요. 크롬이 설치돼 있어야 해요.
+
+`node first-screen.mjs`는 차시 첫 화면이 뜨는 시간만 재요(에뮬레이터 필요 없음).

@@ -187,10 +187,11 @@ class Viewer {
     if (i < 0 || i >= this.slides.length) i = 0;
     if (i === this.index) return;
     const old = this.slide;
-    if (old) { old.classList.remove('r-on'); old.dispatchEvent(new CustomEvent('slide:leave')); }
+    if (old) { old.classList.remove('r-on'); old._anim?.leave?.(); old.dispatchEvent(new CustomEvent('slide:leave')); }
     this.index = i;
     this.slide.classList.add('r-on');
     this.redraw();
+    this.slide._anim?.enter?.();
     this.slide.dispatchEvent(new CustomEvent('slide:enter'));
     for (const fn of this.listeners) fn();
   }
@@ -273,8 +274,52 @@ async function review(view, ctx) {
   if (ctx.params.has('ink')) flip();
 }
 
+// ---------- 움직이는 자료 맞추기 ----------
+// 교사가 조작할 때만 상태를 한 번 보내고, 재생은 각 기기가 스스로 해요. t는 초 단위 시점이에요.
+function animSync(view, fb, write) {
+  const me = Math.random().toString(36).slice(2, 10);
+  let n = 0, got = '', offset = 0;
+  fb.db.onValue(fb.at('.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
+  const send = () => {
+    const state = view.slide?._anim?.getState?.();
+    if (state) write({ slide: view.id, by: me, n: ++n, at: fb.db.serverTimestamp(), state: JSON.parse(JSON.stringify(state)) });
+  };
+  const apply = (s, change = (x) => x) => {
+    const key = s && `${s.by}:${s.n}`;
+    if (!s || s.slide !== view.id || s.by === me || key === got) return;
+    got = key;
+    const state = { ...s.state };
+    if (state.playing && typeof state.t === 'number') state.t += Math.max(0, Date.now() + offset - s.at) / 1000;
+    view.slide._anim?.setState?.(change(state));
+  };
+  return { send, apply };
+}
+
+// 너무 느린 기기(3초 동안 1초에 8장도 못 그림)에서는 그 자료를 멈춰 둬요.
+function easeHeavy(view) {
+  const heavy = new Set();
+  let run = 0;
+  return (state) => {
+    const slide = view.slide, mine = ++run;
+    if (!state.playing) return state;
+    if (heavy.has(slide)) return { ...state, playing: false };
+    let frames = 0, from = 0;
+    const count = (now) => {
+      if (mine !== run || slide !== view.slide || document.hidden) return;
+      from ||= now;
+      if (now - from < 3000) { frames++; requestAnimationFrame(count); return; }
+      if (frames >= 24) return;
+      heavy.add(slide);
+      slide._anim.pause?.();
+      view.toast('이 기기에서는 움직임을 멈춰 뒀어요. TV로 봐 주세요.', 6000);
+    };
+    requestAnimationFrame(count);
+    return state;
+  };
+}
+
 // ---------- 수업 화면 공통 ----------
-function follow(view, ctx, fb, cls, { onSession, onDenied }) {
+function follow(view, ctx, fb, cls, { onSession, onShown, onDenied }) {
   const at = (p) => fb.at(`${ctx.course.id}/classes/${cls}/${p}`);
   const watched = new Set();
   // 한 번 본 슬라이드의 필기는 계속 이어 받아서, 다시 넘겨도 바로 보여요.
@@ -286,17 +331,18 @@ function follow(view, ctx, fb, cls, { onSession, onDenied }) {
     fb.db.onChildAdded(ref, (s) => view.add(slide, s.key, s.val()), () => watched.delete(slide));
     fb.db.onChildRemoved(ref, (s) => view.drop(slide, s.key));
   };
-  let offline;
+  let offline, lost = false;
   fb.db.onValue(fb.at('.info/connected'), (s) => {
     clearTimeout(offline);
-    if (s.val()) view.toast('');
-    else offline = setTimeout(() => view.toast('연결이 끊겼어요. 다시 잇는 중이에요…', 0), 3000);
+    if (!s.val()) offline = setTimeout(() => { lost = true; view.toast('연결이 끊겼어요. 다시 잇는 중이에요…', 0); }, 3000);
+    else if (lost) { lost = false; view.toast(''); }
   });
   fb.db.onValue(at('session'), (snap) => {
     const s = snap.val();
     if (onSession(s) === false) return;
     if (s.lesson !== ctx.lesson) { location.replace(lessonUrl(ctx.base, s.lesson, location.search)); return; }
     view.show(s.slide);
+    onShown(s);
     watchInk();
   }, onDenied);
   return at;
@@ -316,20 +362,40 @@ async function student(view, ctx) {
   const full = fullButton();
   if (full) view.root.append(full);
 
+  // 수업 중에는 움직이는 자료를 교사가 조작해요.
+  for (const s of view.slides) if (s.dataset.type === 'anim') s.inert = true;
+  const sync = animSync(view, fb), ease = easeHeavy(view);
+  let told = false;
   const at = follow(view, ctx, fb, me.cls, {
     onSession(s) {
       if (!s?.live || s.code !== me.code) { leave(); return false; }
       view.cover();
+      if (!told) { told = true; view.toast('수업 중에 다른 앱이나 탭으로 가면 선생님 화면에 빨간 표시가 켜져요.', 6000); }
     },
+    onShown: (s) => sync.apply(s.anim, ease),
     onDenied: leave,
   });
   // 접속 상태: 끊기면 서버가 지우고, 다시 이어지면 다시 써요.
+  // 화면을 벗어나면 그 시각(away)을 바로 적어요. 숨은 화면에서는 시계가 느려져서, 몇 초가 지났는지는 조작판이 세요.
+  let away = false;
+  const mark = () => fb.db.set(seat, { at: fb.db.serverTimestamp(), ...(away && { away: fb.db.serverTimestamp() }) });
+  const look = () => {
+    const now = document.hidden || !document.hasFocus();
+    if (now === away) return;
+    away = now;
+    mark().catch(() => {});
+  };
+  document.addEventListener('visibilitychange', look);
+  addEventListener('blur', look);
+  addEventListener('focus', look);
+  setInterval(look, 1000);
   const seat = at(`presence/${me.num}/${uid}`);
   fb.db.onValue(fb.at('.info/connected'), async (s) => {
     if (!s.val()) return;
     try {
       await fb.db.onDisconnect(seat).remove();
-      await fb.db.set(seat, { at: fb.db.serverTimestamp() });
+      away = document.hidden || !document.hasFocus();
+      await mark();
     } catch { /* 수업이 막 끝난 경우: 위의 session 처리에서 복습 모드로 넘어가요 */ }
   });
 }
@@ -350,12 +416,24 @@ async function presenter(view, ctx) {
   let session = null;
   const root = `${ctx.course.id}/classes/${cls}`;
 
+  const sync = animSync(view, fb, (state) => { if (session?.live) fb.db.set(fb.at(`${root}/session/anim`), state).catch(failed); });
+  // 움직이는 자료를 누르거나 끌면, 자료가 바뀐 뒤의 상태를 보내요(끄는 동안은 0.15초에 한 번).
+  let wait = 0;
+  const touched = (e) => {
+    if (wait || (e.type === 'pointermove' && !e.buttons) || !e.target.closest?.('section.slide')) return;
+    wait = setTimeout(() => { wait = 0; sync.send(); }, e.type === 'click' ? 0 : 150);
+  };
+  for (const type of ['click', 'input', 'change', 'pointermove', 'pointerup']) view.stage.addEventListener(type, touched, true);
+
+  let steered = null;
   const go = (step) => {
     const to = view.slides[view.index + step];
     if (!to || !session?.live) return;
+    steered = to.dataset.id;
     fb.db.update(fb.at(root), {
       'session/slide': to.dataset.id,
       'session/showCode': null,
+      'session/anim': null,
       [`progress/${ctx.lesson}`]: { lastSlide: to.dataset.id, date: new Date().toLocaleDateString('sv') },
     }).catch(failed);
   };
@@ -380,6 +458,10 @@ async function presenter(view, ctx) {
         view.cover(`${cls}반 수업 코드`, el('b', {}, s.code), el('small', {}, "'수업 들어가기'를 누르고 코드를 넣어 주세요"),
           el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => fb.db.set(fb.at(`${root}/session/showCode`), null).catch(failed) }, '수업 화면 보기'), back());
       } else view.cover();
+    },
+    onShown(s) {
+      sync.apply(s.anim);
+      if (steered === view.id) { steered = null; sync.send(); } // 넘긴 창이 자료의 첫 상태를 알려요
     },
     onDenied: () => view.cover('이 계정으로는 수업을 조작할 수 없어요.', el('small', {}, '교사 계정으로 다시 로그인해 주세요.'), back()),
   });
@@ -565,6 +647,7 @@ function joinDialog(course, base) {
 }
 
 // ---------- 시작 ----------
+const loadFont = () => document.head.append(el('link', { rel: 'stylesheet', href: new URL('fonts/pretendard.css', import.meta.url).href }));
 async function lesson() {
   const view = new Viewer();
   const base = new URL('..', location.href);
@@ -578,6 +661,8 @@ async function lesson() {
     console.error(e);
     view.cover('화면을 열지 못했어요. 인터넷을 확인해 주세요.', el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => location.reload() }, '다시 열기'));
   }
+  // 느린 기기에서 첫 화면이 늦어지지 않게, 첫 장을 그린 다음에 글꼴을 받아요.
+  requestAnimationFrame(() => setTimeout(loadFont));
 }
 
 if (document.querySelector('section.slide')) lesson();
@@ -588,5 +673,6 @@ else {
 
 // 제목 글꼴은 첫 화면과 조작판에서만 받아요. 차시 화면은 가볍게 기기 글꼴을 써요.
 if (document.body?.classList.contains('r-page')) {
+  loadFont();
   document.head.append(el('link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Jua&display=swap' }));
 }
