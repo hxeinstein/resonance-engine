@@ -78,8 +78,17 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
 .r-bar button[aria-pressed="true"] { background: var(--r-key); }
 .r-bar button.r-sure { background: #b42318; color: #fff; }
 .r-bar svg { width: 55%; height: 55%; min-width: 22px; flex: none; }
+/* 조작판 안의 작은 화면(마우스)에서는 버튼을 줄여 한 줄에 넣어요. */
+@media (max-width: 900px) and (pointer: fine) { .r-bar { --b: 38px; } .r-bar button, .r-bar a { padding: 0 6px; } }
 .r-count { min-width: 4.2em; text-align: center; font: 600 clamp(15px, calc(26px * var(--r-s)), 26px)/1 var(--r-font); font-variant-numeric: tabular-nums; }
 .r-sep { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--r-line); }
+@media (max-width: 760px) and (pointer: fine) {
+  .r-bar { --b: 32px; }
+  .r-bar button, .r-bar a { padding: 0 4px; }
+  .r-row1, .r-row2 { gap: 1px; }
+  .r-count { min-width: 3.2em; }
+  .r-sep { margin: 6px 1px; }
+}
 .r-dot { display: block; border-radius: 50%; }
 .r-bar button.r-color { min-width: calc(var(--b) * .8); padding: 0; }
 .r-bar button.r-color .r-dot { width: 26px; height: 26px; border: 2px solid #8b95a8; }
@@ -115,8 +124,11 @@ button.r-chip { cursor: pointer; }
 .r-clock { font: 400 clamp(40px, 13vmin, 160px)/1 var(--r-title); color: var(--r-main); font-variant-numeric: tabular-nums; }
 .r-notice { max-width: 80vw; padding: .5em 1em; background: var(--r-card); border: var(--r-bd); border-radius: 14px; white-space: pre-wrap; }
 .r-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .3em .8em; }
-.r-wait { gap: 1.6vmin; overflow: auto; justify-content: safe center; font-size: clamp(15px, 3.2vmin, 38px); }
-.r-wait b { font-size: 17vmin; }
+.r-wait { gap: 1.2vmin; padding: 10px 24px; overflow: auto; justify-content: safe center; font-size: clamp(15px, 3.2vmin, 38px); }
+.r-wait b { font-size: 15vmin; }
+.r-wait .r-clock { font-size: clamp(32px, 10vmin, 130px); }
+.r-wait h1 { font-size: clamp(26px, 7.5vmin, 96px); }
+.r-wait .r-notice { padding: .3em 1em; }
 .r-wait .r-actions { margin: 0; }
 .r-present > div { display: flex; flex-wrap: wrap; justify-content: center; gap: .35em; max-width: 88vw; margin-top: .4em; font-size: .8em; }
 .r-present span { min-width: 2.2em; padding: .25em 0; border: 2px dashed #8a8a8a; border-radius: 8px; background: var(--r-card); color: #5a5a5a; font-variant-numeric: tabular-nums; }
