@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공명 교사 조작판</title>
+<link rel="stylesheet" href="engine.css">
+<style>
+  .t-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; background: var(--r-card); border-bottom: 1px solid var(--r-line); }
+  .t-top .r-brand h1 { font-size: 20px; }
+  .t-top .r-brand svg { width: 40px; height: 26px; }
+  .t-user { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .t-user .r-btn { min-height: 40px; padding: 0 12px; font-size: 15px; }
+  .t-login { max-width: 460px; margin: 12vh auto; padding: 0 16px; text-align: center; }
+  .t-main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; padding: 16px; align-items: start; }
+  .t-screen { aspect-ratio: 16 / 9; background: #0c1322; border-radius: 12px; overflow: hidden; display: grid; place-items: center; color: #c8d1e2; }
+  .t-screen > * { grid-area: 1 / 1; }
+  .t-screen iframe { width: 100%; height: 100%; border: 0; }
+  .t-side section + section { margin-top: 20px; }
+  .t-side h2 { margin: 0 0 8px; font-size: 16px; }
+  .t-classes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .t-classes button { min-height: 46px; border: 1px solid var(--r-line); border-radius: 10px; background: var(--r-card); color: inherit; font: 600 17px/1 var(--r-font); cursor: pointer; }
+  .t-classes button[aria-pressed="true"] { border-color: var(--r-main); background: var(--r-main); color: #fff; }
+  .t-classes button:disabled { cursor: default; opacity: .5; }
+  .t-side select { width: 100%; min-height: 46px; padding: 0 10px; border: 1px solid var(--r-line); border-radius: 10px; background: var(--r-card); color: inherit; font: 500 16px/1.2 var(--r-font); }
+  .t-last { margin: 8px 0; color: var(--r-sub); }
+  .t-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .t-row .r-btn { flex: 1; }
+  .t-code { font-size: 54px; font-weight: 700; line-height: 1.1; letter-spacing: .08em; color: var(--r-main); font-variant-numeric: tabular-nums; }
+  .t-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .t-seat { min-height: 50px; padding: 5px 2px; border: 1px solid var(--r-line); border-radius: 8px; background: var(--r-card); color: var(--r-sub); text-align: center; font-weight: 600; line-height: 1.2; }
+  .t-seat small { display: block; font-size: 12px; font-weight: 500; }
+  .t-seat.on { border-color: var(--r-main); background: var(--r-main-soft); color: var(--r-main); }
+  .t-seat.dup { border-color: var(--r-warn); background: var(--r-warn-soft); color: var(--r-warn); }
+  @media (max-width: 960px) { .t-main { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body class="r-page">
+<div id="app"><p class="r-empty">조작판을 여는 중이에요…</p></div>
+<script type="module">
+import { el, LOGO, connect, loadCourse, allLessons } from './engine.js';
+
+const CLASSES = 8, SEATS = 30;
+const app = document.getElementById('app');
+// 과목 주소: teacher.html?course=resonance-sci1 (같은 사이트의 폴더 이름만 받아요)
+const folder = new URLSearchParams(location.search).get('course') || 'resonance-sci1';
+const base = new URL(`/${folder.replace(/[^\w-]/g, '')}/`, location.origin);
+const brand = () => el('div', { class: 'r-brand' }, el('span', { html: LOGO }), el('h1', {}, '공명 교사 조작판'));
+
+const fb = await connect('teacher').catch(() => null);
+const course = await loadCourse(base).catch(() => null);
+if (!fb || !course) app.replaceChildren(el('p', { class: 'r-empty' }, '연결하지 못했어요. 인터넷을 확인하고 새로 고침해 주세요.'));
+else fb.auth.onAuthStateChanged(fb.au, (user) => { user ? check(user) : login(); });
+
+function login(text = '') {
+  const msg = el('p', { class: 'r-msg', role: 'alert' }, text);
+  const button = el('button', { class: 'r-btn r-primary', type: 'button', onclick: async () => {
+    msg.textContent = '';
+    const google = new fb.auth.GoogleAuthProvider();
+    google.setCustomParameters({ prompt: 'select_account' });
+    try { await fb.auth.signInWithPopup(fb.au, google); } catch (e) {
+      if (!/popup-closed|cancelled-popup/.test(e.code)) msg.textContent = `로그인하지 못했어요. (${e.code})`;
+    }
+  } }, '구글 계정으로 로그인');
+  app.replaceChildren(el('main', { class: 't-login' }, brand(), el('p', {}, '교사 계정으로만 수업을 시작할 수 있어요.'), button, msg));
+}
+
+let denied = false;
+async function check(user) {
+  // 수업 코드 목록은 교사만 읽을 수 있어서, 읽히면 교사 계정이에요.
+  try { await fb.db.get(fb.at(`${course.id}/codes`)); } catch {
+    denied = true;
+    await fb.auth.signOut(fb.au);
+    login('이 계정은 교사 계정이 아니에요. 다른 계정으로 로그인해 주세요.');
+    return;
+  }
+  denied = false;
+  panel(user);
+}
+
+function panel(user) {
+  const room = (c, p = '') => fb.at(`${course.id}/classes/${c}${p && `/${p}`}`);
+  const lessons = allLessons(course).filter((l) => l.ready);
+  let cls = null, session = null, progress = {}, stops = [], wanted = null;
+
+  const msg = el('p', { class: 'r-msg', role: 'alert' });
+  const guard = (fn) => async () => { msg.textContent = ''; try { await fn(); } catch (e) { console.error(e); msg.textContent = '처리하지 못했어요. 인터넷과 로그인 상태를 확인해 주세요.'; } };
+
+  const classes = el('div', { class: 't-classes' });
+  for (let i = 1; i <= CLASSES; i++) classes.append(el('button', { type: 'button', 'aria-pressed': 'false', onclick: () => choose(i) }, `${i}반`));
+
+  const lessonPick = el('select', { 'aria-label': '차시', onchange: guard(async () => {
+    wanted = lessonPick.value;
+    if (session?.live) await fb.db.update(room(cls), { 'session/lesson': wanted, 'session/slide': progress[wanted]?.lastSlide ?? null, 'session/showCode': null });
+  }) }, ...lessons.map((l) => el('option', { value: l.id }, `${l.id} ${l.title}`)));
+  const last = el('p', { class: 't-last' });
+  const start = el('button', { class: 'r-btn r-primary', type: 'button', onclick: guard(begin) }, '수업 시작');
+  const before = el('section', { hidden: true }, el('h2', {}, '차시'), lessonPick, last, el('div', { class: 't-row' }, start));
+
+  const code = el('div', { class: 't-code' });
+  let ending;
+  const calm = () => { clearTimeout(ending); ending = null; end.textContent = '수업 끝'; };
+  const end = el('button', { class: 'r-btn r-danger', type: 'button', onclick: guard(async () => {
+    if (!ending) { end.textContent = '정말 끝낼까요?'; ending = setTimeout(calm, 3000); return; }
+    calm();
+    await finish(cls, session.code);
+  }) }, '수업 끝');
+  const during = el('section', { hidden: true }, el('h2', {}, '수업 코드'), code, el('div', { class: 't-row' },
+    el('button', { class: 'r-btn', type: 'button', onclick: guard(() => fb.db.set(room(cls, 'session/showCode'), session.showCode ? null : true)) }, 'TV에 코드 크게'),
+    el('button', { class: 'r-btn', type: 'button', onclick: () => openTv() }, 'TV 화면 열기'), end));
+
+  const tally = el('h2', {}, '학생');
+  const seats = Array.from({ length: SEATS }, (_, i) => el('div', { class: 't-seat' }, String(i + 1), el('small', {}, '\u00a0')));
+  const students = el('section', { hidden: true }, tally, el('div', { class: 't-grid' }, ...seats));
+
+  const screen = el('div', { class: 't-screen' }, el('span', {}, '반을 고르고 수업을 시작하면 여기에 TV와 같은 화면이 보여요.'));
+  app.replaceChildren(
+    el('header', { class: 't-top' }, brand(), el('div', { class: 't-user' }, el('span', {}, user.email || '교사'), el('button', { class: 'r-btn', type: 'button', onclick: () => fb.auth.signOut(fb.au) }, '로그아웃'))),
+    el('main', { class: 't-main' }, screen, el('div', { class: 't-side' }, el('section', {}, el('h2', {}, '반'), classes, msg), during, before, students)));
+
+  const screenUrl = (extra = '') => new URL(`lessons/${session.lesson}.html?live=tv&class=${cls}${extra}`, base).href;
+  function openTv() { if (!window.open(screenUrl(), 'resonance-tv')) msg.textContent = '팝업이 막혔어요. 주소창 옆에서 팝업을 허용해 주세요.'; }
+
+  function choose(c) {
+    stops.forEach((stop) => stop());
+    cls = c; session = null; progress = {}; wanted = null;
+    screen.querySelector('iframe')?.remove();
+    [...classes.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i + 1 === c)));
+    stops = [
+      fb.db.onValue(room(c, 'progress'), (s) => { progress = s.val() || {}; draw(); }),
+      fb.db.onValue(room(c, 'session'), (s) => { session = s.val(); if (session?.live) wanted = null; draw(); }),
+      fb.db.onValue(room(c, 'presence'), (s) => {
+        const list = s.val() || {};
+        let on = 0;
+        seats.forEach((seat, i) => {
+          const n = Object.keys(list[i + 1] || {}).length;
+          if (n) on++;
+          seat.className = `t-seat${n > 1 ? ' dup' : n ? ' on' : ''}`;
+          seat.lastChild.textContent = n > 1 ? `중복 ${n}대` : n ? '접속' : '\u00a0';
+        });
+        tally.textContent = `학생 ${on}명 접속`;
+      }),
+    ];
+  }
+
+  function draw() {
+    const live = !!session?.live;
+    during.hidden = students.hidden = !live;
+    before.hidden = !cls;
+    start.hidden = last.hidden = live;
+    [...classes.children].forEach((b, i) => { b.disabled = live && i + 1 !== cls; });
+    lessonPick.value = wanted || session?.lesson || lessons[0]?.id;
+    const known = lessons.find((l) => l.id === session?.lesson);
+    last.textContent = known ? `지난 수업: ${known.id} ${known.title}` : '아직 수업한 기록이 없어요.';
+    if (!live) { calm(); screen.querySelector('iframe')?.remove(); return; }
+    code.textContent = session.code;
+    if (!screen.querySelector('iframe')) screen.append(el('iframe', { title: 'TV와 같은 화면', src: screenUrl('&panel=1') }));
+  }
+
+  // 한 번에 한 반만 수업해요. 다른 반 수업이 켜져 있으면 물어보고 끝내요.
+  async function begin() {
+    const c = cls, codes = (await fb.db.get(fb.at(`${course.id}/codes`))).val() || {};
+    for (const [old, info] of Object.entries(codes)) {
+      if (!confirm(`${info.cls}반 수업이 아직 켜져 있어요. 끝내고 ${c}반 수업을 시작할까요?`)) return;
+      await finish(info.cls, old);
+    }
+    const lesson = lessonPick.value;
+    const slide = lesson === session?.lesson ? session.slide : progress[lesson]?.lastSlide;
+    let fresh;
+    do fresh = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000)); while (codes[fresh]);
+    const now = fb.db.serverTimestamp();
+    await fb.db.update(fb.at(course.id), {
+      [`codes/${fresh}`]: { cls: String(c), at: now },
+      [`classes/${c}/session`]: { live: true, mode: 'lecture', code: fresh, showCode: true, lesson, slide: slide ?? null, at: now },
+      [`classes/${c}/presence`]: null,
+    });
+    openTv();
+  }
+  const finish = (c, old) => fb.db.update(fb.at(course.id), {
+    [`codes/${old}`]: null,
+    [`classes/${c}/session/live`]: false,
+    [`classes/${c}/session/code`]: null,
+    [`classes/${c}/session/showCode`]: null,
+    [`classes/${c}/presence`]: null,
+  });
+
+  // 조작판에 초점이 있어도 화살표·리모컨으로 넘길 수 있어요.
+  document.onkeydown = (e) => {
+    if (!/^(Arrow(Left|Right)|Page(Up|Down))$/.test(e.key) || e.target.closest('select')) return;
+    const frame = screen.querySelector('iframe')?.contentWindow;
+    if (frame) { e.preventDefault(); frame.dispatchEvent(new frame.KeyboardEvent('keydown', { key: e.key, cancelable: true })); }
+  };
+  // 새로 고침했을 때 켜져 있는 수업으로 바로 돌아가요.
+  fb.db.get(fb.at(`${course.id}/codes`)).then((s) => { const [on] = Object.values(s.val() || {}); if (on && !cls) choose(Number(on.cls)); });
+}
+</script>
+</body>
+</html>

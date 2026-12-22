@@ -1,0 +1,57 @@
+{
+  "rules": {
+    "$subject": {
+      ".read": "auth != null && auth.uid === 'TEACHER_UID'",
+      ".write": "auth != null && auth.uid === 'TEACHER_UID'",
+      "codes": {
+        "$code": {
+          ".read": "auth != null",
+          ".validate": "$code.matches(/^[0-9]{4}$/) && newData.hasChildren(['cls', 'at'])"
+        }
+      },
+      "classes": {
+        "$cls": {
+          "session": {
+            ".read": "auth != null && data.parent().child('members/' + auth.uid).exists() && (data.child('live').val() !== true || data.child('code').val() === data.parent().child('members/' + auth.uid + '/code').val())"
+          },
+          "members": {
+            "$uid": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child($subject + '/classes/' + $cls + '/session/live').val() === true && newData.child('code').val() === root.child($subject + '/classes/' + $cls + '/session/code').val()",
+              ".validate": "newData.hasChildren(['num', 'code'])",
+              "num": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0" },
+              "code": { ".validate": "newData.isString()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "presence": {
+            "$num": {
+              "$uid": {
+                ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child($subject + '/classes/' + $cls + '/session/live').val() === true && root.child($subject + '/classes/' + $cls + '/members/' + $uid + '/code').val() === root.child($subject + '/classes/' + $cls + '/session/code').val() && $num === '' + root.child($subject + '/classes/' + $cls + '/members/' + $uid + '/num').val()))",
+                ".validate": "newData.hasChildren(['at'])",
+                "at": { ".validate": "newData.isNumber()" },
+                "$other": { ".validate": false }
+              }
+            }
+          },
+          "ink": {
+            ".read": "auth != null && root.child($subject + '/classes/' + $cls + '/members/' + auth.uid).exists()",
+            "$lesson": {
+              "$slide": {
+                "teacher": {
+                  "$stroke": {
+                    ".validate": "newData.hasChildren(['pts', 'color', 'width'])",
+                    "pts": { ".validate": "newData.isString() && newData.val().length <= 20000" },
+                    "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
+                    "width": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 40" },
+                    "$other": { ".validate": false }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
