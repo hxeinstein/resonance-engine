@@ -75,6 +75,8 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
 }
 button.r-chip { cursor: pointer; }
 .r-full { position: absolute; right: 10px; bottom: 10px; min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: rgba(12, 19, 34, .7); color: #fff; font: 600 14px/1 var(--r-font); }
+/* 가로가 좁은 창에서는 아래 막대와 겹치지 않게 위로 옮겨요. */
+@media (max-aspect-ratio: 3/2) { .r-full { top: 10px; right: auto; bottom: auto; left: 10px; } }
 .r-toast {
   position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
   max-width: 92vw; padding: 12px 18px; border-radius: 10px; background: #0c1322; color: #fff;
