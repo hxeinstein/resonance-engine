@@ -579,3 +579,8 @@ else {
   const box = document.querySelector('[data-resonance="course"]');
   if (box) home(box).catch((e) => { console.error(e); box.textContent = '차시 목록을 불러오지 못했어요. 새로 고침해 주세요.'; });
 }
+
+// 제목 글꼴은 첫 화면과 조작판에서만 받아요. 차시 화면은 가볍게 기기 글꼴을 써요.
+if (document.body?.classList.contains('r-page')) {
+  document.head.append(el('link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Jua&display=swap' }));
+}
