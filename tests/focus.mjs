@@ -1,6 +1,6 @@
 // HI-Science 엔진 자동 시험(2단계): 집중 표시와 움직이는 자료 맞추기.
 // 준비는 run.mjs와 같아요. 실행: node focus.mjs
-import { check, sleep, db, authCall, context, slow, normal, current, panel, startClass, endClass, join, path, HERE, finish } from './setup.mjs';
+import { check, sleep, db, authCall, context, slow, normal, current, panel, startClass, endClass, login, join, path, HERE, finish } from './setup.mjs';
 
 const { tv, code } = await startClass(3);
 await tv.getByRole('button', { name: '수업 화면 보기' }).click();
@@ -111,7 +111,8 @@ await students[3].evaluate(() => cancelAnimationFrame(window.__h));
 
 // 끝
 await endClass(tv);
-await students[0].waitForURL((u) => !u.search.includes('live'));
+await students[0].locator('.r-login').waitFor(); await login(students[0], 1);
+await students[0].goto('https://hxeinstein.github.io/resonance-sci1/lessons/1-1-01.html#s03');
 await students[0].locator('.r-bar').waitFor(); await sleep(500);
 await students[0].locator('.slide.r-on').getByRole('button', { name: '재생' }).click(); await sleep(300);
 check('자료', '복습 모드에서는 학생이 직접 조작', (await current(students[0])) === 's03' && (await state(students[0])).playing);

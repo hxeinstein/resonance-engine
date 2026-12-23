@@ -1,5 +1,5 @@
-// HI-Science 엔진 v1 (0~2단계): 슬라이드 보기, 넘기기, 반별 필기, 화면 동기화, 집중 표시
-// 차시 파일과 과목 첫 화면이 이 파일 하나만 불러 써요. Firebase는 필요할 때만 내려받아요.
+// HI-Science 엔진 v1: 슬라이드 보기, 넘기기, 반별 필기, 화면 동기화, 집중 표시
+// 차시 파일과 과목 첫 화면은 이 파일 하나만 불러요. 로그인(account.js)과 활동지(sheets.js)는 엔진이 이어서 불러요.
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const W = 1600, H = 900;
@@ -44,11 +44,6 @@ const ICON = {
   fit: icon('<path d="M4 9V5h5M20 9V5h-5M4 15v4h5M20 15v4h-5"/>'),
   hand: icon('<path d="M8 13V6a1.5 1.5 0 013 0v5-7a1.5 1.5 0 013 0v7-5a1.5 1.5 0 013 0v8c0 4-2 7-6 7-3 0-4.500-1.500-6-4l-2-3.500a1.500 1.500 0 012.500-1.500z"/>'),
   board: icon('<path d="M4 4h16v12H4zM12 7v6M9 10h6M8 21l2-5M16 21l-2-5"/>'),
-};
-
-const store = {
-  get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
-  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 저장이 막힌 브라우저 */ } },
 };
 
 export async function loadCourse(base) {
@@ -671,6 +666,24 @@ const fullButton = () => (document.documentElement.requestFullscreen
 
 const lessonUrl = (base, id, query = '') => new URL(`lessons/${id}.html${query}`, base).href;
 
+// ---------- 로그인 ----------
+const goHome = (base) => (why = '') => location.replace(`${base.href}${why ? `#${why}` : ''}`);
+// 자료도 로그인해야 볼 수 있어요. 학생이면 로그인 지킴이를, 교사면 null을 돌려줘요.
+async function enter(view, ctx) {
+  const acc = await import('./account.js');
+  if (!acc.me(ctx.course)) {
+    if (await acc.isTeacher(ctx.course)) { view.cover(); return null; }
+    await new Promise((ok) => {
+      view.cover(acc.loginCard(ctx.course, async ({ who, code }) => {
+        if (code) location.replace(lessonUrl(ctx.base, (await acc.joinClass(ctx.course, who, code)).lesson, '?live=student'));
+        else ok();
+      }), el('a', { class: 'r-btn', href: ctx.base.href }, '첫 화면으로'));
+    });
+  }
+  view.cover();
+  return acc.guard(ctx.course, { leave: goHome(ctx.base), warn: (text) => view.toast(text, 0) }).then((g) => g || new Promise(() => {}));
+}
+
 // ---------- 복습 모드 ----------
 async function review(view, ctx) {
   const move = (step) => {
@@ -687,8 +700,11 @@ async function review(view, ctx) {
   view.show(want);
   view.changed();
 
-  const me = store.get(ctx.meKey);
-  if (!me) return;
+  const G = await enter(view, ctx);
+  if (!G) return; // 교사가 보는 중
+  const me = G.who;
+  view.root.append(el('div', { class: 'r-chip' }, `${me.cls}반 ${me.num}번`));
+  (await import('./sheets.js')).sheetPad(view, ctx, G);
   let shown = false, boards = null;
   const toggle = el('button', { type: 'button', 'aria-pressed': 'false' }, '우리 반 필기');
   const flip = async () => {
@@ -709,7 +725,7 @@ async function review(view, ctx) {
       if (shown && want in boards && view.index === 0) view.show(want);
       toggle.setAttribute('aria-pressed', shown);
     } catch {
-      view.toast('우리 반 필기를 불러오지 못했어요. 수업에 들어왔던 기기에서만 볼 수 있어요.');
+      view.toast('우리 반 필기를 불러오지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.');
     }
     toggle.disabled = false;
   };
@@ -821,13 +837,20 @@ function waitScreen(ctx, s, ...extra) {
 
 // ---------- 학생 수업 화면 ----------
 async function student(view, ctx) {
-  const me = store.get(ctx.meKey);
-  const leave = () => location.replace(lessonUrl(ctx.base, ctx.lesson, `?ink=1#${view.id || ''}`));
-  if (!me) { location.replace(`${ctx.base.href}#join`); return; }
+  const acc = await import('./account.js');
+  if (!acc.me(ctx.course)?.code) { location.replace(`${ctx.base.href}#join`); return; }
   view.cover('수업 화면을 여는 중이에요…');
-  const fb = await connect('student');
-  const uid = fb.au.currentUser?.uid;
-  if (!uid) { location.replace(`${ctx.base.href}#join`); return; }
+  const G = await acc.guard(ctx.course, { live: true, leave: goHome(ctx.base) });
+  if (!G) return;
+  const { fb, uid, who: me } = G;
+  // 수업이 끝나면 쓰던 글을 저장하고 로그아웃해요. 태블릿을 다음 반이 이어 쓰기 때문이에요.
+  const leave = () => {
+    if (ending) return;
+    ending = true;
+    view.cover('수업이 끝났어요. 쓰던 글을 저장하고 로그아웃하는 중이에요…');
+    G.logout('ended');
+  };
+  let ending = false;
 
   const status = el('span', { class: 'r-status' });
   view.root.append(el('div', { class: 'r-chip' }, `${me.cls}반 ${me.num}번`, status));
@@ -867,6 +890,7 @@ async function student(view, ctx) {
     onShown(s) { if (together) { if (zoomed) view.look(s.view); if (!('solo' in view.slide.dataset)) sync.apply(s.anim, ease); } },
     onDenied: leave,
   });
+  (await import('./sheets.js')).sheetPad(view, ctx, G, { live: true });
   // 접속 상태: 끊기면 서버가 지우고, 다시 이어지면 다시 써요.
   // 화면을 벗어나면 그 시각(away)을 바로 적어요. 숨은 화면에서는 시계가 느려져서, 몇 초가 지났는지는 조작판이 세요.
   let away = false;
@@ -1271,7 +1295,19 @@ function penTools(view, bar, db) {
 // ---------- 과목 첫 화면 ----------
 async function home(box) {
   const base = new URL('.', location.href);
-  const course = await loadCourse(base);
+  const [course, acc] = await Promise.all([loadCourse(base), import('./account.js')]);
+  const why = location.hash.slice(1);
+  if (why) history.replaceState(null, '', location.pathname);
+  const top = (...kids) => el('header', { class: 'r-top' }, el('div', { class: 'r-brand' }, el('span', { html: LOGO }), el('h1', {}, course.title)), el('div', { class: 'r-me' }, ...kids));
+  const toClass = (session) => { location.href = lessonUrl(base, session.lesson, '?live=student'); };
+  const student = acc.me(course), teacher = !student && await acc.isTeacher(course);
+  if (!student && !teacher) {
+    box.replaceChildren(top(), acc.loginCard(course, async ({ who, code }) => {
+      if (code) toClass(await acc.joinClass(course, who, code)); else await home(box);
+    }, why));
+    return;
+  }
+
   let n = 0;
   const list = el('div', { role: 'tabpanel' }, ...course.units.map((u) => el('section', { class: 'r-unit' },
     el('h2', {}, u.title),
@@ -1280,82 +1316,39 @@ async function home(box) {
       return el('li', {}, l.ready ? el('a', { class: 'r-row', href: lessonUrl(base, l.id) }, ...cells) : el('div', { class: 'r-row' }, ...cells));
     })))));
   const soon = el('div', { class: 'r-empty', role: 'tabpanel', hidden: true }, '문제풀이는 준비 중이에요.');
-  const tabs = [['수업 자료', list], ['문제풀이(준비 중)', soon]].map(([name, panel], i) => el('button', {
+  const pocket = el('div', { role: 'tabpanel', hidden: true });
+  const names = [['수업 자료', list], ...(student ? [['나의 통통 과학 주머니', pocket]] : []), ['문제풀이(준비 중)', soon]];
+  const tabs = names.map(([name, panel], i) => el('button', {
     type: 'button', role: 'tab', 'aria-selected': String(i === 0),
     onclick: () => {
-      list.hidden = panel !== list; soon.hidden = panel !== soon;
+      for (const [, p] of names) p.hidden = p !== panel;
       tabs.forEach((t) => t.setAttribute('aria-selected', String(t === tabs[i])));
+      if (panel === pocket) fill();
     },
   }, name));
-  const dialog = joinDialog(course, base);
-  const enter = el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => dialog.open_() }, '수업 들어가기');
-  box.replaceChildren(
-    el('header', { class: 'r-top' }, el('div', { class: 'r-brand' }, el('span', { html: LOGO }), el('h1', {}, course.title)), enter),
-    el('div', { class: 'r-tabs', role: 'tablist' }, ...tabs), list, soon, dialog);
-  if (location.hash === '#join') dialog.open_();
-}
-
-function joinDialog(course, base) {
-  const input = el('input', { inputmode: 'numeric', autocomplete: 'off', maxlength: '4', 'aria-label': '수업 코드 4자리' });
-  const msg = el('p', { class: 'r-msg', role: 'alert' });
-  const title = el('h2', {}, 'TV에 보이는 수업 코드를 넣어 주세요');
-  const nums = el('div', { class: 'r-nums', hidden: true });
-  const ok = el('button', { class: 'r-btn r-primary', type: 'submit' }, '다음');
-  let cls = null, num = null, code = null;
-
-  for (let i = 1; i <= NUMS; i++) {
-    nums.append(el('button', { type: 'button', 'aria-pressed': 'false', onclick: (e) => {
-      num = i;
-      ok.disabled = false;
-      for (const b of nums.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
-    } }, String(i)));
+  if (teacher) {
+    box.replaceChildren(top(el('span', {}, '교사로 보는 중')), el('div', { class: 'r-tabs', role: 'tablist' }, ...tabs), list, soon);
+    return;
   }
-  const step = (toNums) => {
-    input.hidden = toNums; nums.hidden = !toNums; msg.textContent = '';
-    title.textContent = toNums ? `${cls}반이에요. 내 번호를 골라 주세요` : 'TV에 보이는 수업 코드를 넣어 주세요';
-    ok.textContent = toNums ? '들어가기' : '다음';
-    ok.disabled = toNums && !num;
-  };
-  const submit = async (e) => {
-    e.preventDefault();
-    if (ok.disabled) return;
-    ok.disabled = true;
-    msg.textContent = '';
+  const note = el('p', { class: 'r-msg', role: 'alert' });
+  const guarding = acc.guard(course, { leave: (w) => { location.hash = w; location.reload(); }, warn: (text) => { note.textContent = text; } });
+  const fill = async () => {
+    pocket.replaceChildren(el('p', { class: 'r-empty' }, '주머니를 여는 중이에요…'));
     try {
-      const fb = await connect('student');
-      if (!cls) {
-        code = input.value.trim();
-        if (!/^\d{4}$/.test(code)) { msg.textContent = '숫자 4자리를 넣어 주세요.'; return; }
-        if (!fb.au.currentUser) await fb.auth.signInAnonymously(fb.au);
-        const snap = await fb.db.get(fb.at(`${course.id}/codes/${code}`));
-        if (!snap.exists()) { msg.textContent = '지금 쓰는 수업 코드가 아니에요. TV를 다시 확인해 주세요.'; return; }
-        cls = String(snap.val().cls);
-        step(true);
-        return;
-      }
-      const uid = fb.au.currentUser.uid, room = `${course.id}/classes/${cls}`;
-      try {
-        await fb.db.set(fb.at(`${room}/members/${uid}`), { num, code });
-      } catch { cls = null; step(false); msg.textContent = '수업이 끝난 코드예요. 새 코드를 넣어 주세요.'; return; }
-      const session = (await fb.db.get(fb.at(`${room}/session`))).val();
-      store.set(`resonance.${course.id}.me`, { cls, num, code });
-      location.href = lessonUrl(base, session.lesson, '?live=student');
-    } catch (err) {
-      console.error(err);
-      msg.textContent = '연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.';
-    } finally { ok.disabled = !!cls && !num; }
+      const G = await guarding;
+      if (G) pocket.replaceChildren(...await (await import('./sheets.js')).pocketList(course, base, G));
+    } catch (e) { console.error(e); pocket.replaceChildren(el('p', { class: 'r-empty' }, '주머니를 열지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.')); }
   };
-  const dialog = el('dialog', { class: 'r-join' }, el('form', { onsubmit: submit }, title, input, nums, msg,
-    el('div', { class: 'r-actions' }, el('button', { class: 'r-btn', type: 'button', onclick: () => dialog.close() }, '닫기'), ok)));
-  dialog.open_ = () => {
-    cls = num = null; input.value = '';
-    for (const b of nums.children) b.setAttribute('aria-pressed', 'false');
-    step(false);
-    dialog.showModal();
-    input.focus();
-    connect('student').catch(() => {}); // 코드를 넣는 동안 미리 연결해 둬요
-  };
-  return dialog;
+  const dialog = el('dialog', { class: 'r-join' }, acc.codeForm(course, student, toClass, () => dialog.close()));
+  const join = () => { dialog.showModal(); dialog.querySelector('input').focus(); };
+  box.replaceChildren(
+    top(el('span', {}, `1학년 ${student.cls}반 ${student.num}번`),
+      el('button', { class: 'r-btn', type: 'button', onclick: async (e) => { e.currentTarget.disabled = true; (await guarding)?.logout(); } }, '로그아웃'),
+      el('button', { class: 'r-btn r-primary', type: 'button', onclick: join }, '수업 들어가기')),
+    note, el('div', { class: 'r-tabs', role: 'tablist' }, ...tabs), list, pocket, soon, dialog);
+  if (why === 'join') join();
+  if (why === 'pocket') tabs[1].click();
+  guarding.catch((e) => { console.error(e); note.textContent = '연결하지 못했어요. 인터넷을 확인하고 새로 고침해 주세요.'; });
 }
 
 // ---------- 시작 ----------
@@ -1366,10 +1359,13 @@ async function lesson() {
   const params = new URLSearchParams(location.search);
   const id = location.pathname.split('/').pop().replace(/\.html$/, '');
   // 복습 모드는 차시 목록을 기다리지 않고 첫 장부터 보여 줘요.
-  if (!params.has('live')) view.show(decodeURIComponent(location.hash.slice(1)));
+  if (!params.has('live')) {
+    view.show(decodeURIComponent(location.hash.slice(1)));
+    if (!Object.keys(sessionStorage).some((k) => /^resonance\..+\.me$/.test(k))) view.cover('로그인 화면을 여는 중이에요…');
+  }
   try {
     const course = await loadCourse(base);
-    const ctx = { base, params, course, lesson: id, meKey: `resonance.${course.id}.me` };
+    const ctx = { base, params, course, lesson: id };
     await ({ student, tv: presenter }[params.get('live')] ?? review)(view, ctx);
   } catch (e) {
     console.error(e);

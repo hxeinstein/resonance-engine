@@ -1,8 +1,9 @@
 // 확대·옮기기 속도만 따로 여러 번 재요(6배 느리게). 실행: node zoom-speed.mjs (TRACE=1이면 무엇이 시간을 썼는지도 보여 줘요)
-import { sleep, context, path, HERE, SITE } from './setup.mjs';
+import { sleep, context, login, path, HERE, SITE } from './setup.mjs';
 process.env.LESSON ||= path.join(HERE, '../../resonance-sci1/lessons/1-1-01.html');
 
 const page = await (await context({ hasTouch: true, isMobile: true, viewport: { width: 1280, height: 800 } })).newPage();
+await login(page, 20);
 const cdp = await page.context().newCDPSession(page);
 const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
 const frames = async (work) => {

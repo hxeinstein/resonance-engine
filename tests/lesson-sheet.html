@@ -1,0 +1,114 @@
+<!doctype html>
+<!--
+  활동지·주머니 시험용 차시예요. 진짜 차시 파일로 바꿔 끼울 거예요.
+  차시: 1-1-01 시간과 공간 / 교과서: 미래엔 14~17쪽
+  학습 목표: 자연을 여러 시간·공간 규모로 나누어 설명할 수 있다.
+-->
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1-1-01 시간과 공간</title>
+<link rel="stylesheet" href="https://hxeinstein.github.io/resonance-engine/engine.css">
+<script type="module" src="https://hxeinstein.github.io/resonance-engine/engine.js"></script>
+<style>
+  .slide { padding: 70px 90px; background: #fbfaf5; color: #1b2436; font-size: 36px; line-height: 1.5; }
+  .slide h1 { margin: 0 0 26px; font-size: 92px; line-height: 1.2; }
+  .slide h2 { margin: 0 0 30px; font-size: 60px; line-height: 1.2; }
+  .slide p { margin: 0 0 18px; }
+  .goal { margin-top: 60px; padding-top: 34px; border-top: 4px solid #1b2436; max-width: 1100px; }
+  .page { color: #5b6476; font-size: 32px; }
+  .slide svg text { font-size: 30px; fill: #1b2436; }
+  .night { background: #101a30; color: #f2f5fb; }
+  .night svg text { fill: #f2f5fb; }
+  .play { position: absolute; right: 90px; top: 74px; display: flex; gap: 12px; }
+  .play button { min-width: 150px; height: 76px; border: 2px solid #7f8db0; border-radius: 14px; background: #1b2947; color: #fff; font-family: inherit; font-size: 32px; font-weight: 600; }
+  .blank { height: 74px; border-bottom: 3px solid #8a92a3; }
+</style>
+</head>
+<body>
+
+<section class="slide" data-type="normal" data-id="s01">
+  <p class="page">Ⅰ. 과학의 기초 · 미래엔 14~17쪽</p>
+  <h1>시간과 공간</h1>
+  <p>원자에서 우주까지, 자연은 규모가 아주 달라요.</p>
+  <div class="goal">
+    <p><strong>학습 목표</strong></p>
+    <p>자연을 여러 시간·공간 규모로 나누어 설명할 수 있다.</p>
+  </div>
+</section>
+
+<section class="slide" data-type="normal" data-id="s02">
+  <h2>공간 규모: 10의 거듭제곱으로 비교하기</h2>
+  <svg width="1420" height="520" viewBox="0 0 1420 520" role="img" aria-label="원자부터 지구까지의 크기를 10의 거듭제곱 눈금에 나타낸 그림">
+    <line x1="60" y1="300" x2="1360" y2="300" stroke="#1b2436" stroke-width="5"/>
+    <g stroke="#1b2436" stroke-width="5"><path d="M110 280v40M410 280v40M710 280v40M1010 280v40M1310 280v40"/></g>
+    <g text-anchor="middle">
+      <circle cx="110" cy="190" r="16" fill="#c2410c"/><text x="110" y="370">원자</text><text x="110" y="415">10⁻¹⁰ m</text>
+      <ellipse cx="410" cy="190" rx="42" ry="28" fill="#0f766e"/><text x="410" y="370">세포</text><text x="410" y="415">10⁻⁵ m</text>
+      <path d="M710 150a22 22 0 1 1 .1 0M680 230v-50q0-22 30-22t30 22v50z" fill="#1d4ed8"/><text x="710" y="370">사람</text><text x="710" y="415">10⁰ m</text>
+      <path d="M930 230l80-120 80 120z" fill="#57534e"/><text x="1010" y="370">산</text><text x="1010" y="415">10³ m</text>
+      <circle cx="1300" cy="175" r="68" fill="#2563eb"/><path d="M1260 150q30-34 62-8t36 30-46 22-52-44z" fill="#4d9f5b"/><text x="1300" y="370">지구</text><text x="1300" y="415">10⁷ m</text>
+    </g>
+  </svg>
+  <p>크기를 비교할 때는 몇 배인지로 생각해요.</p>
+</section>
+
+<section class="slide night" data-type="anim" data-id="s03" data-theme="dark">
+  <h2>시간 규모: 진자의 주기</h2>
+  <div class="play">
+    <button type="button" data-do="play">재생</button>
+    <button type="button" data-do="pause">멈춤</button>
+    <button type="button" data-do="reset">처음으로</button>
+  </div>
+  <svg width="1420" height="560" viewBox="0 0 1420 560" role="img" aria-label="길이가 다른 두 진자가 흔들리는 그림">
+    <path d="M160 40h1100" stroke="#7f8db0" stroke-width="8"/>
+    <g id="penA"><line x1="430" y1="40" x2="430" y2="290" stroke="#f2f5fb" stroke-width="4"/><circle cx="430" cy="290" r="34" fill="#ffb020"/></g>
+    <g id="penB"><line x1="990" y1="40" x2="990" y2="440" stroke="#f2f5fb" stroke-width="4"/><circle cx="990" cy="440" r="34" fill="#5cc8ff"/></g>
+    <g text-anchor="middle"><text x="430" y="540">짧은 진자</text><text x="990" y="540">긴 진자</text></g>
+    <text id="clock" x="710" y="300" text-anchor="middle">0.0초</text>
+  </svg>
+</section>
+
+<section class="slide" data-type="sheet" data-id="s04" data-after="true">
+  <h2>활동지: 규모 정하기</h2>
+  <p>1. 하루, 심장이 한 번 뛰는 시간, 지구의 나이를 짧은 것부터 써 보세요.</p>
+  <div class="blank" contenteditable="true" data-blank="s04-order" data-label="짧은 시간부터 쓰기"></div>
+  <p style="margin-top:40px">2. 세포는 원자보다 약 몇 배 클까요? 풀이도 써 보세요.</p>
+  <textarea data-blank="s04-why" data-label="세포는 원자의 몇 배인지와 풀이" style="width:1300px;height:150px;font-size:32px"></textarea>
+  <p><label><input type="checkbox" data-blank="s04-done" data-label="친구와 이야기했나요" style="width:40px;height:40px"> 친구와 이야기했어요</label></p>
+</section>
+
+<section class="slide" data-type="sheet" data-id="s05">
+  <h2>수업 중 활동: 오늘 알게 된 것</h2>
+  <div class="blank" data-blank="s05-sum"></div>
+</section>
+
+<script>
+  // 움직이는 자료: 엔진이 section._anim으로 수업 중에 교사 화면과 맞춰요. 다른 슬라이드로 넘어가면 저절로 멈춰요.
+  (() => {
+    const slide = document.querySelector('[data-id="s03"]');
+    const parts = [[slide.querySelector('#penA'), '430 40', 1], [slide.querySelector('#penB'), '990 40', 1.265]];
+    const clock = slide.querySelector('#clock');
+    let t = 0, last = 0, frame = 0;
+    const draw = () => {
+      for (const [g, axis, period] of parts) g.setAttribute('transform', `rotate(${22 * Math.cos(2 * Math.PI * t / period / 1.6)} ${axis})`);
+      clock.textContent = `${t.toFixed(1)}초`;
+    };
+    const tick = (now) => { t += (now - last) / 1000; last = now; draw(); frame = requestAnimationFrame(tick); };
+    const pause = () => { cancelAnimationFrame(frame); frame = 0; };
+    const act = slide._anim = {
+      enter() {},
+      leave: pause,
+      play() { if (!frame) { last = performance.now(); frame = requestAnimationFrame(tick); } },
+      pause,
+      reset() { pause(); t = 0; draw(); },
+      getState: () => ({ playing: !!frame, t }),
+      setState(s) { pause(); t = s.t; draw(); if (s.playing) act.play(); },
+    };
+    slide.addEventListener('click', (e) => { const name = e.target.dataset.do; if (name) act[name](); });
+    draw();
+  })();
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-// 자동 시험 준비: 에뮬레이터, 창, 교사 로그인. run.mjs와 focus.mjs가 함께 써요(한 번에 하나씩 실행해요).
+// 자동 시험 준비: 에뮬레이터, 창, 교사 로그인. 시험마다 데이터베이스 자리(NS)가 달라서 여러 시험을 함께 실행해도 돼요(속도 재는 시험은 따로).
 import { chromium } from 'playwright';
 import { readFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
 const SITE = 'https://hxeinstein.github.io';
-const AUTH = 'http://127.0.0.1:9099', DB = 'http://127.0.0.1:9000', NS = 'demo-resonance-default-rtdb';
+const AUTH = 'http://127.0.0.1:9099', DB = 'http://127.0.0.1:9000', NS = `demo-resonance-${process.pid}`;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
-const results = [];
-const check = (group, name, ok, detail = '') => { results.push({ group, name, ok, detail }); console.log(`${ok ? '통과' : '실패'} | ${group} | ${name} | ${detail}`); };
+const results = [], born = Date.now();
+const check = (group, name, ok, detail = '') => { results.push({ group, name, ok, detail }); console.log(`${ok ? '통과' : '실패'} | ${group} | ${name} | ${detail} [${((Date.now() - born) / 1000).toFixed(0)}초]`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const admin = { Authorization: 'Bearer owner' };
 
@@ -24,7 +24,6 @@ const authCall = async (what, body) => (await fetch(`${AUTH}/identitytoolkit.goo
 const google = (email) => authCall('signInWithIdp', { requestUri: 'http://localhost', returnSecureToken: true, postBody: `providerId=google.com&id_token=${encodeURIComponent(JSON.stringify({ sub: email, email, email_verified: true }))}` });
 
 // ---------- 준비: 에뮬레이터 비우고, 실제와 같은 규칙을 시험용 교사 UID로 올리기 ----------
-await fetch(`${AUTH}/emulator/v1/projects/demo-resonance/accounts`, { method: 'DELETE', headers: admin });
 const teacher = await google('teacher@example.com');
 const stranger = await google('stranger@example.com');
 const rules = (await readFile(path.join(HERE, '../database.rules.json'), 'utf8')).replace(/auth\.uid === '[^']+'/g, `auth.uid === '${teacher.localId}'`);
@@ -52,7 +51,8 @@ async function context(options = {}) {
     if (p.endsWith('/course.json')) body = String(body).replace('"18~21", "ready": false', '"18~21", "ready": true');
     return route.fulfill({ contentType: `${TYPES[path.extname(file)] || 'application/octet-stream'}; charset=utf-8`, body });
   });
-  c.on('page', (p) => { p.on('pageerror', (e) => errors.push(e.message)); });
+  c.setDefaultTimeout(12000);
+  c.on('page', (p) => { p.on('console', (m) => { if (process.env.LOG && m.type() === 'error') console.log('[콘솔]', m.text()); }); p.on('pageerror', (e) => errors.push(e.message)); });
   return c;
 }
 // 창이 여러 개면 크롬의 '6배 느리게'가 덜 걸려요. 같은 계산이 실제로 6배 걸릴 때까지 세기를 올려요.
@@ -101,7 +101,9 @@ await panel.getByText('이 계정은 교사 계정이 아니에요').waitFor();
 check('④', '다른 구글 계정은 조작판에 못 들어감', true, '안내가 나오고 로그아웃됨');
 await signIn(panel, 'teacher@example.com');
 
+let klass = 1;
 async function startClass(n) {
+  klass = n;
   await panel.getByRole('button', { name: `${n}반`, exact: true }).click();
   const [tv] = await Promise.all([tc.waitForEvent('page'), panel.getByRole('button', { name: '수업 시작' }).click()]);
   await tv.locator('.r-cover b').waitFor();
@@ -114,16 +116,40 @@ async function endClass(tv) {
   await panel.getByRole('button', { name: '수업 시작' }).waitFor();
   await tv.close();
 }
+// 학생 로그인. 암호를 안 정한 번호면 수업 코드(없으면 선생님이 연 일회용 번호)로 정해요.
+const PIN = '5937', HOME = `${SITE}/resonance-sci1/`;
+const sidOf = (cls, num) => `1${cls}${String(num).padStart(2, '0')}`;
+async function login(page, num, { cls = klass, code, pin = PIN } = {}) {
+  if (page.url() !== HOME) await page.goto(HOME);
+  await page.locator('.r-login, .r-tabs').first().waitFor();
+  if (await page.locator('.r-tabs').count()) return;
+  const sid = sidOf(cls, num);
+  if (!code && (await db(`pins/sci1/pinset/${cls}/${num}`)).data !== true) { code = '730518'; await db(`pins/sci1/open/${sid}`, 'PUT', { code, until: Date.now() + 6e5 }); }
+  await page.getByLabel('학번').fill(sid);
+  await page.getByRole('button', { name: '다음' }).click();
+  const known = page.getByLabel('암호', { exact: true });
+  await known.or(page.getByLabel('수업 코드')).waitFor();
+  if (await known.count()) {
+    await page.getByLabel('암호', { exact: true }).fill(pin);
+    await page.getByRole('button', { name: '로그인' }).click();
+  } else {
+    await page.getByLabel('수업 코드').fill(code);
+    await page.getByLabel('새 암호').fill(pin);
+    await page.getByLabel('한 번 더').fill(pin);
+    await page.getByRole('button', { name: '암호 정하기' }).click();
+  }
+  const lost = page.getByText('지금 수업 코드가 아니거나'); // 두 기기가 같은 번호를 동시에 처음 정하면 하나는 거절돼요
+  await Promise.race([page.waitForURL(/live=student/), page.locator('.r-tabs').waitFor(), lost.waitFor()]);
+  if (await lost.count()) { await page.goto('about:blank'); return login(page, num, { cls, code, pin }); }
+}
 async function typeCode(page, code) {
-  await page.goto(`${SITE}/resonance-sci1/`);
   await page.getByRole('button', { name: '수업 들어가기' }).click();
   await page.locator('.r-join input').fill(code);
-  await page.getByRole('button', { name: '다음' }).click();
+  await page.getByRole('button', { name: '들어가기', exact: true }).click();
 }
 async function join(page, code, num) {
-  await typeCode(page, code);
-  await page.locator('.r-nums button', { hasText: new RegExp(`^${num}$`) }).click();
-  await page.getByRole('button', { name: '들어가기', exact: true }).click();
+  await login(page, num, { code });
+  if (!/live=student/.test(page.url())) await typeCode(page, code);
   await page.waitForURL(/live=student/);
   await page.locator('.slide.r-on').waitFor();
   await page.waitForFunction(() => document.querySelector('.r-status')?.textContent); // 대기 화면이거나 수업 화면
@@ -136,9 +162,9 @@ async function draw(tv, [x0, y0, x1, y1], steps = 25) {
 
 export async function finish() {
   check('기타', '화면 스크립트 오류 없음', errors.length === 0, errors.slice(0, 3).join(' / ') || '0건');
-  await browser.close();
+  await Promise.race([browser.close(), sleep(4000)]); // 창 닫기가 늘어질 때가 있어요. 끝낼 때 남은 창도 함께 닫혀요
   const bad = results.filter((r) => !r.ok).length;
   console.log(`\n합계 ${results.length}개 중 ${results.length - bad}개 통과`);
   process.exit(bad ? 1 : 0);
 }
-export { mkdir, path, HERE, SITE, DB, check, sleep, db, authCall, stranger, browser, errors, context, slow, normal, current, spy, inkPixels, tc, panel, startClass, endClass, typeCode, join, draw };
+export { mkdir, path, HERE, SITE, DB, check, sleep, db, authCall, stranger, browser, errors, context, slow, normal, current, spy, inkPixels, tc, panel, startClass, endClass, login, typeCode, join, draw, HOME, PIN };

@@ -1,76 +1,254 @@
 {
   "rules": {
+    "pins": {
+      "$course": {
+        "secret": {
+          "$sid": {
+            ".write": "(auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1' && !newData.exists()) || (auth != null && !data.exists() && newData.exists() && newData.parent().parent().child('signin/' + auth.uid + '/sid').val() === $sid && newData.parent().parent().child('signin/' + auth.uid + '/at').val() === now && newData.parent().parent().child('pinset/' + newData.parent().parent().child('signin/' + auth.uid + '/cls').val() + '/' + newData.parent().parent().child('signin/' + auth.uid + '/num').val()).val() === true)",
+            ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{64}$/)"
+          }
+        },
+        "guess": {
+          ".write": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1' && !newData.exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('pins/' + $course).child('secret/' + newData.child('sid').val()).exists() && newData.parent().parent().child('fail/' + newData.child('sid').val() + '/total').val() === (root.child('pins/' + $course).child('fail/' + newData.child('sid').val() + '/total').exists() ? root.child('pins/' + $course).child('fail/' + newData.child('sid').val() + '/total').val() : 0) + 1))",
+            ".validate": "newData.hasChildren(['sid', 'hash', 'at'])",
+            "sid": {
+              ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)"
+            },
+            "hash": {
+              ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{64}$/)"
+            },
+            "at": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "fail": {
+          ".read": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
+          "$sid": {
+            ".read": "auth != null",
+            ".write": "(auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1' && !newData.exists()) || (auth != null && !newData.exists() && root.child('pins/' + $course).child('guess/' + auth.uid).child('sid').val() === $sid && (root.child('pins/' + $course).child('guess/' + auth.uid).child('at').isNumber() && root.child('pins/' + $course).child('guess/' + auth.uid).child('at').val() > now - 60000) && root.child('pins/' + $course).child('guess/' + auth.uid).child('hash').val() === root.child('pins/' + $course).child('secret/' + $sid).val()) || (auth != null && newData.exists() && root.child('pins/' + $course).child('secret/' + $sid).exists() && (!data.exists() || (data.child('total').val() < 30 && (data.child('n').val() < 5 || data.child('at').val() < now - 600000))))",
+            ".validate": "newData.hasChildren(['n', 'total', 'at'])",
+            "n": {
+              ".validate": "newData.val() === (data.exists() && data.val() < 5 ? data.val() + 1 : 1)"
+            },
+            "total": {
+              ".validate": "newData.val() === (data.exists() ? data.val() : 0) + 1"
+            },
+            "at": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "signin": {
+          ".read": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "(auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1' && !newData.exists()) || (auth != null && auth.uid === $uid && (!newData.exists() || ((data.child('until').isNumber() && data.child('until').val() > now) && newData.child('sid').val() === data.child('sid').val() && newData.child('cls').val() === data.child('cls').val() && newData.child('num').val() === data.child('num').val() && newData.child('at').val() === data.child('at').val() && newData.child('code').val() === data.child('code').val()) || (newData.child('at').val() === now && ((root.child('pins/' + $course).child('guess/' + auth.uid).child('sid').val() === newData.child('sid').val() && (root.child('pins/' + $course).child('guess/' + auth.uid).child('at').isNumber() && root.child('pins/' + $course).child('guess/' + auth.uid).child('at').val() > now - 60000) && root.child('pins/' + $course).child('guess/' + auth.uid).child('hash').val() === root.child('pins/' + $course).child('secret/' + newData.child('sid').val()).val()) || (!root.child('pins/' + $course).child('secret/' + newData.child('sid').val()).exists() && newData.parent().parent().child('secret/' + newData.child('sid').val()).exists() && newData.child('code').isString() && ((root.child($course + '/classes/' + newData.child('cls').val() + '/session').child('live').val() === true && root.child($course + '/classes/' + newData.child('cls').val() + '/session').child('code').val() === newData.child('code').val()) || ((root.child('pins/' + $course).child('open/' + newData.child('sid').val()).child('until').isNumber() && root.child('pins/' + $course).child('open/' + newData.child('sid').val()).child('until').val() > now) && root.child('pins/' + $course).child('open/' + newData.child('sid').val()).child('code').val() === newData.child('code').val())))))))",
+            ".validate": "newData.hasChildren(['sid', 'cls', 'num', 'at', 'until']) && newData.child('sid').val() === '1' + newData.child('cls').val() + (newData.child('num').val() < 10 ? '0' : '') + newData.child('num').val() && newData.child('num').val() <= (root.child($course + '/roster/' + newData.child('cls').val() + '/count').exists() ? root.child($course + '/roster/' + newData.child('cls').val() + '/count').val() : 30)",
+            "sid": {
+              ".validate": "newData.isString()"
+            },
+            "cls": {
+              ".validate": "newData.isString() && newData.val().matches(/^[1-8]$/)"
+            },
+            "num": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "until": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 7260000"
+            },
+            "code": {
+              ".validate": "newData.isString() && newData.val().length <= 6"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "pinset": {
+          ".read": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
+          ".write": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
+          "$cls": {
+            "$num": {
+              ".read": "auth != null",
+              ".write": "auth != null && !data.exists() && newData.val() === true && newData.parent().parent().parent().child('signin/' + auth.uid + '/cls').val() === $cls && '' + newData.parent().parent().parent().child('signin/' + auth.uid + '/num').val() === $num && newData.parent().parent().parent().child('signin/' + auth.uid + '/at').val() === now",
+              ".validate": "newData.val() === true"
+            }
+          }
+        },
+        "open": {
+          ".read": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
+          ".write": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
+          "$sid": {
+            ".validate": "newData.hasChildren(['code', 'until'])",
+            "code": {
+              ".validate": "newData.isString() && newData.val().length <= 6"
+            },
+            "until": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    },
     "$subject": {
       ".read": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
       ".write": "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'",
       "codes": {
-        "$code": { ".read": "auth != null",".validate":"$code.matches(/^[0-9]{4}$/) && newData.hasChildren(['cls', 'at'])" }
+        "$code": {
+          ".validate": "$code.matches(/^[0-9]{4}$/) && newData.hasChildren(['cls', 'at'])"
+        }
       },
       "classes": {
         "$cls": {
           "session": {
-            ".read": "auth != null && data.parent().child('members/' + auth.uid).exists() && (data.child('live').val() !== true || data.child('code').val() === data.parent().child('members/' + auth.uid + '/code').val())"
+            ".read": "auth != null && root.child('pins/' + $subject + '/signin/' + auth.uid).child('cls').val() === $cls && (root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').isNumber() && root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').val() > now) && (data.child('live').val() !== true || data.child('code').val() === data.parent().child('members/' + auth.uid + '/code').val())"
           },
           "members": {
             "$uid": {
               ".read": "auth != null && auth.uid === $uid",
-              ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child($subject + '/classes/' + $cls + '/session/live').val() === true && newData.child('code').val() === root.child($subject + '/classes/' + $cls + '/session/code').val()",
+              ".write": "auth != null && root.child('pins/' + $subject + '/signin/' + auth.uid).child('cls').val() === $cls && (root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').isNumber() && root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').val() > now) && auth.uid === $uid && newData.exists() && newData.child('num').val() === root.child('pins/' + $subject + '/signin/' + auth.uid).child('num').val() && root.child($subject + '/classes/' + $cls).child('session/live').val() === true && newData.child('code').val() === root.child($subject + '/classes/' + $cls).child('session/code').val()",
               ".validate": "newData.hasChildren(['num', 'code'])",
-              "num": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0" },
-              "code": { ".validate": "newData.isString()" },
-              "$other": { ".validate": false }
+              "num": {
+                ".validate": "newData.isNumber()"
+              },
+              "code": {
+                ".validate": "newData.isString()"
+              },
+              "$other": {
+                ".validate": false
+              }
             }
           },
           "presence": {
             "$num": {
               "$uid": {
-                ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child($subject + '/classes/' + $cls + '/session/live').val() === true && root.child($subject + '/classes/' + $cls + '/members/' + $uid + '/code').val() === root.child($subject + '/classes/' + $cls + '/session/code').val() && $num === '' + root.child($subject + '/classes/' + $cls + '/members/' + $uid + '/num').val()))",
+                ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (auth != null && root.child('pins/' + $subject + '/signin/' + auth.uid).child('cls').val() === $cls && (root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').isNumber() && root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').val() > now) && $num === '' + root.child('pins/' + $subject + '/signin/' + auth.uid).child('num').val() && root.child($subject + '/classes/' + $cls).child('session/live').val() === true && root.child($subject + '/classes/' + $cls).child('members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls).child('session/code').val()))",
                 ".validate": "newData.hasChildren(['at'])",
-                "at": { ".validate": "newData.isNumber()" },
-                "away": { ".validate": "newData.isNumber()" },
-                "$other": { ".validate": false }
+                "at": {
+                  ".validate": "newData.isNumber()"
+                },
+                "away": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
               }
             }
           },
           "ink": {
-            ".read": "auth != null && root.child($subject + '/classes/' + $cls + '/members/' + auth.uid).exists()",
+            ".read": "auth != null && root.child('pins/' + $subject + '/signin/' + auth.uid).child('cls').val() === $cls && (root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').isNumber() && root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').val() > now)",
             "$lesson": {
               "$slide": {
                 "teacher": {
                   "$stroke": {
                     ".validate": "newData.hasChildren(['pts', 'color', 'width'])",
-                    "pts": { ".validate": "newData.isString() && newData.val().length <= 20000" },
-                    "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
-                    "width": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 80" },
-                    "hi": { ".validate": "newData.val() === true" },
-                    "dash": { ".validate": "newData.val() === true" },
-                    "$other": { ".validate": false }
+                    "pts": {
+                      ".validate": "newData.isString() && newData.val().length <= 20000"
+                    },
+                    "color": {
+                      ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"
+                    },
+                    "width": {
+                      ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 80"
+                    },
+                    "hi": {
+                      ".validate": "newData.val() === true"
+                    },
+                    "dash": {
+                      ".validate": "newData.val() === true"
+                    },
+                    "$other": {
+                      ".validate": false
+                    }
                   }
                 },
                 "texts": {
                   "$text": {
                     ".validate": "newData.hasChildren(['x', 'y', 'text', 'size', 'color'])",
-                    "x": { ".validate": "newData.isNumber() && newData.val() >= -800 && newData.val() <= 2400" },
-                    "y": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 900" },
-                    "text": { ".validate": "newData.isString() && newData.val().length <= 500" },
-                    "size": { ".validate": "newData.isNumber() && newData.val() >= 16 && newData.val() <= 120" },
-                    "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
-                    "memo": { ".validate": "newData.val() === true" },
-                    "by": { ".validate": "newData.isString() && newData.val().length <= 4" },
-                    "$other": { ".validate": false }
+                    "x": {
+                      ".validate": "newData.isNumber() && newData.val() >= -800 && newData.val() <= 2400"
+                    },
+                    "y": {
+                      ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 900"
+                    },
+                    "text": {
+                      ".validate": "newData.isString() && newData.val().length <= 500"
+                    },
+                    "size": {
+                      ".validate": "newData.isNumber() && newData.val() >= 16 && newData.val() <= 120"
+                    },
+                    "color": {
+                      ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"
+                    },
+                    "memo": {
+                      ".validate": "newData.val() === true"
+                    },
+                    "by": {
+                      ".validate": "newData.isString() && newData.val().length <= 4"
+                    },
+                    "$other": {
+                      ".validate": false
+                    }
                   }
                 }
               }
             }
           },
           "boards": {
-            ".read": "auth != null && root.child($subject + '/classes/' + $cls + '/members/' + auth.uid).exists()",
+            ".read": "auth != null && root.child('pins/' + $subject + '/signin/' + auth.uid).child('cls').val() === $cls && (root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').isNumber() && root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').val() > now)",
             "$lesson": {
               "$board": {
                 ".validate": "$board.matches(/^b[0-9a-z]+$/) && newData.hasChildren(['after', 'at'])",
-                "after": { ".validate": "newData.isString() && newData.val().length <= 40" },
-                "at": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9000000000000000" },
-                "$other": { ".validate": false }
+                "after": {
+                  ".validate": "newData.isString() && newData.val().length <= 40"
+                },
+                "at": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9000000000000000"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          },
+          "pocket": {
+            ".read": "auth != null && root.child('pins/' + $subject + '/signin/' + auth.uid).child('cls').val() === $cls && (root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').isNumber() && root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').val() > now)",
+            "$lesson": {
+              "until": {
+                ".validate": "newData.isNumber()"
+              },
+              "slides": {
+                "$slide": {
+                  ".validate": "newData.hasChildren(['title', 'after'])",
+                  "title": {
+                    ".validate": "newData.isString() && newData.val().length <= 200"
+                  },
+                  "after": {
+                    ".validate": "newData.isBoolean()"
+                  },
+                  "$other": {
+                    ".validate": false
+                  }
+                }
+              },
+              "$other": {
+                ".validate": false
               }
             }
           },
@@ -78,41 +256,71 @@
             "$lesson": {
               "$slide": {
                 "$num": {
-                  ".read": "auth != null && $num === '' + root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/num').val()",
+                  ".read": "auth != null && root.child('pins/' + $subject + '/signin/' + auth.uid).child('cls').val() === $cls && (root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').isNumber() && root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').val() > now) && $num === '' + root.child('pins/' + $subject + '/signin/' + auth.uid).child('num').val()",
                   ".validate": "$num.matches(/^([1-9]|[12][0-9]|30)$/)",
                   "strokes": {
                     "$stroke": {
-                      ".write": "auth != null && $num === '' + root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/num').val() && root.child($subject + '/classes/' + $cls + '/session/live').val() === true && root.child($subject + '/classes/' + $cls + '/session/lesson').val() === $lesson && root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls + '/session/code').val()",
+                      ".write": "auth != null && root.child('pins/' + $subject + '/signin/' + auth.uid).child('cls').val() === $cls && (root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').isNumber() && root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').val() > now) && $num === '' + root.child('pins/' + $subject + '/signin/' + auth.uid).child('num').val() && ((root.child($subject + '/classes/' + $cls).child('session/lesson').val() === $lesson && ((root.child($subject + '/classes/' + $cls).child('session/live').val() === true && root.child($subject + '/classes/' + $cls).child('members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls).child('session/code').val()) || (root.child($subject + '/classes/' + $cls).child('session/live').val() === false && (root.child($subject + '/classes/' + $cls).child('session/ended').isNumber() && root.child($subject + '/classes/' + $cls).child('session/ended').val() > now - 60000) && root.child($subject + '/classes/' + $cls).child('members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls).child('session/last').val()))) || (root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('slides/' + $slide + '/after').val() === true && (!root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('until').exists() || (root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('until').isNumber() && root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('until').val() > now))))",
                       ".validate": "newData.hasChildren(['pts', 'color', 'width'])",
-                      "pts": { ".validate": "newData.isString() && newData.val().length <= 20000" },
-                      "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
-                      "width": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 80" },
-                      "hi": { ".validate": "newData.val() === true" },
-                      "dash": { ".validate": "newData.val() === true" },
-                      "$other": { ".validate": false }
+                      "pts": {
+                        ".validate": "newData.isString() && newData.val().length <= 20000"
+                      },
+                      "color": {
+                        ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"
+                      },
+                      "width": {
+                        ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 80"
+                      },
+                      "hi": {
+                        ".validate": "newData.val() === true"
+                      },
+                      "dash": {
+                        ".validate": "newData.val() === true"
+                      },
+                      "$other": {
+                        ".validate": false
+                      }
                     }
                   },
                   "texts": {
                     "$text": {
-                      ".write": "auth != null && $num === '' + root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/num').val() && root.child($subject + '/classes/' + $cls + '/session/live').val() === true && root.child($subject + '/classes/' + $cls + '/session/lesson').val() === $lesson && root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls + '/session/code').val()",
+                      ".write": "auth != null && root.child('pins/' + $subject + '/signin/' + auth.uid).child('cls').val() === $cls && (root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').isNumber() && root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').val() > now) && $num === '' + root.child('pins/' + $subject + '/signin/' + auth.uid).child('num').val() && ((root.child($subject + '/classes/' + $cls).child('session/lesson').val() === $lesson && ((root.child($subject + '/classes/' + $cls).child('session/live').val() === true && root.child($subject + '/classes/' + $cls).child('members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls).child('session/code').val()) || (root.child($subject + '/classes/' + $cls).child('session/live').val() === false && (root.child($subject + '/classes/' + $cls).child('session/ended').isNumber() && root.child($subject + '/classes/' + $cls).child('session/ended').val() > now - 60000) && root.child($subject + '/classes/' + $cls).child('members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls).child('session/last').val()))) || (root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('slides/' + $slide + '/after').val() === true && (!root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('until').exists() || (root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('until').isNumber() && root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('until').val() > now))))",
                       ".validate": "newData.hasChildren(['x', 'y', 'text', 'size', 'color'])",
-                      "x": { ".validate": "newData.isNumber() && newData.val() >= -800 && newData.val() <= 2400" },
-                      "y": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 900" },
-                      "text": { ".validate": "newData.isString() && newData.val().length <= 500" },
-                      "size": { ".validate": "newData.isNumber() && newData.val() >= 16 && newData.val() <= 120" },
-                      "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
-                      "memo": { ".validate": "newData.val() === true" },
-                      "by": { ".validate": "newData.isString() && newData.val().length <= 4" },
-                      "$other": { ".validate": false }
+                      "x": {
+                        ".validate": "newData.isNumber() && newData.val() >= -800 && newData.val() <= 2400"
+                      },
+                      "y": {
+                        ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 900"
+                      },
+                      "text": {
+                        ".validate": "newData.isString() && newData.val().length <= 500"
+                      },
+                      "size": {
+                        ".validate": "newData.isNumber() && newData.val() >= 16 && newData.val() <= 120"
+                      },
+                      "color": {
+                        ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"
+                      },
+                      "memo": {
+                        ".validate": "newData.val() === true"
+                      },
+                      "by": {
+                        ".validate": "newData.isString() && newData.val().length <= 4"
+                      },
+                      "$other": {
+                        ".validate": false
+                      }
                     }
                   },
                   "blanks": {
                     "$blank": {
-                      ".write": "auth != null && $num === '' + root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/num').val() && root.child($subject + '/classes/' + $cls + '/session/live').val() === true && root.child($subject + '/classes/' + $cls + '/session/lesson').val() === $lesson && root.child($subject + '/classes/' + $cls + '/members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls + '/session/code').val()",
+                      ".write": "auth != null && root.child('pins/' + $subject + '/signin/' + auth.uid).child('cls').val() === $cls && (root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').isNumber() && root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').val() > now) && $num === '' + root.child('pins/' + $subject + '/signin/' + auth.uid).child('num').val() && ((root.child($subject + '/classes/' + $cls).child('session/lesson').val() === $lesson && ((root.child($subject + '/classes/' + $cls).child('session/live').val() === true && root.child($subject + '/classes/' + $cls).child('members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls).child('session/code').val()) || (root.child($subject + '/classes/' + $cls).child('session/live').val() === false && (root.child($subject + '/classes/' + $cls).child('session/ended').isNumber() && root.child($subject + '/classes/' + $cls).child('session/ended').val() > now - 60000) && root.child($subject + '/classes/' + $cls).child('members/' + auth.uid + '/code').val() === root.child($subject + '/classes/' + $cls).child('session/last').val()))) || (root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('slides/' + $slide + '/after').val() === true && (!root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('until').exists() || (root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('until').isNumber() && root.child($subject + '/classes/' + $cls).child('pocket/' + $lesson).child('until').val() > now))))",
                       ".validate": "$blank.matches(/^[0-9a-zA-Z_-]+$/) && $blank.beginsWith($slide + '-') && newData.isString() && newData.val().length <= 2000"
                     }
                   },
-                  "$other": { ".validate": false }
+                  "$other": {
+                    ".validate": false
+                  }
                 }
               }
             }
@@ -121,8 +329,12 @@
       },
       "roster": {
         "$cls": {
-          "count": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0" },
-          "$other": { ".validate": false }
+          "count": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0"
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     }

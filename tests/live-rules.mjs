@@ -18,6 +18,8 @@ const tries = [
   ['교사 글상자 쓰기', 'PUT', 'sci1/classes/1/ink/1-1-01/s01/texts/x', { x: 1, y: 1, text: 'a', size: 32, color: '#000000' }],
   ['활동지 읽기', 'GET', 'sci1/classes/1/sheets/1-1-01/s04/1'],
   ['활동지 쓰기', 'PUT', 'sci1/classes/1/sheets/1-1-01/s04/1/blanks/s04-why', 'a'],
+  ['암호 읽기', 'GET', 'pins/sci1/secret'], ['암호 하나 읽기', 'GET', 'pins/sci1/secret/1101'], ['넣어 본 값 읽기', 'GET', 'pins/sci1/guess'], ['일회용 번호 읽기', 'GET', 'pins/sci1/open'], ['로그인 목록 읽기', 'GET', 'pins/sci1/signin'],
+  ['암호 정하기', 'PUT', 'pins/sci1/secret/1101', 'a'.repeat(64)], ['로그인한 척하기', 'PUT', `pins/sci1/signin/${me.localId}`, { sid: '1101', cls: '1', num: 1, at: now, until: now + 6e5 }], ['마감 바꾸기', 'PUT', 'sci1/classes/1/pocket/1-1-01/until', 1],
   ['인원수 바꾸기', 'PUT', 'sci1/roster/1/count', 3],
 ];
 let bad = 0;

@@ -44,6 +44,35 @@
   .t-seat.dup { border-color: var(--r-warn); background: var(--r-warn-soft); color: var(--r-warn); }
   .t-seat.away { border-color: #8f1a12; background: #b42318; color: #fff; }
   .t-hint { margin: 8px 0 0; color: var(--r-sub); font-size: 14px; }
+  .t-nav { display: flex; gap: 6px; }
+  .t-nav button { min-height: 44px; padding: 0 16px; border: 2px solid var(--r-line); border-radius: 10px; background: #f6eee3; color: inherit; font: 700 17px/1 var(--r-font); cursor: pointer; }
+  .t-nav button[aria-pressed="true"] { border-color: var(--r-ink); background: var(--r-key); }
+  .t-page { max-width: 1180px; margin: 0 auto; padding: 16px; }
+  .t-wide { grid-template-columns: repeat(8, 1fr); }
+  .t-two { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+  .t-card, .t-pick { margin-bottom: 16px; padding: 14px 16px; background: var(--r-card); border: var(--r-bd); border-radius: 14px; box-shadow: var(--r-shadow); }
+  .t-card h2, .t-pick h2 { margin: 0 0 10px; font: 400 21px/1.3 var(--r-title); }
+  .t-card h3 { margin: 14px 0 6px; font-size: 17px; }
+  .t-pick p { margin: 0 0 8px; }
+  button.t-seat { color: inherit; font: 700 17px/1.2 var(--r-font); cursor: pointer; }
+  button.t-seat.on { color: #1f4d24; } button.t-seat.dup { color: var(--r-warn); } button.t-seat.away { color: #fff; }
+  button.t-seat[aria-pressed="true"] { outline: 3px solid var(--r-main); outline-offset: 1px; }
+  .t-small .t-seat { min-height: 40px; }
+  .t-size { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-weight: 600; }
+  .t-size select, .t-tools select, .t-due input, .t-year input { min-height: 44px; padding: 0 10px; border: 1px solid var(--r-line); border-radius: 10px; background: #fff; color: inherit; font: 500 16px/1.2 var(--r-font); }
+  .t-tools, .t-due { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+  .t-gap { flex: 1; }
+  .t-tag { margin-left: 8px; padding: 2px 8px; border-radius: 8px; background: #d6e6cb; color: #1f4d24; font: 600 14px/1.4 var(--r-font); }
+  .t-who { margin: 0 0 4px; }
+  .t-card summary { padding: 8px 0; font-weight: 700; cursor: pointer; }
+  .t-says { display: grid; grid-template-columns: 4em minmax(0, 1fr); margin: 0; }
+  .t-says dt, .t-says dd { margin: 0; padding: 7px 0; border-top: 1px solid var(--r-line); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .t-says dt button { padding: 0; border: 0; background: none; color: var(--r-main); font: 700 16px/1.5 var(--r-font); text-decoration: underline; cursor: pointer; }
+  .t-one dt { color: var(--r-sub); font-size: 15px; font-weight: 600; }
+  .t-one dd { margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .t-year input { width: 120px; }
+  .t-year .t-row .r-btn { flex: none; }
+  @media (max-width: 960px) { .t-two { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 960px) { .t-main { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 700px) { .t-grid { grid-template-columns: repeat(6, 1fr); } }
 </style>
@@ -52,6 +81,7 @@
 <div id="app"><p class="r-empty">조작판을 여는 중이에요…</p></div>
 <script type="module">
 import { el, LOGO, connect, loadCourse, allLessons } from './engine.js';
+import { pinsView, worksView, stock } from './teacher-students.js';
 
 const CLASSES = 8, SEATS = 30;
 const AWAY = 5000; // 다른 앱·탭으로 간 지 이만큼(ms) 지나면 빨간 표시
@@ -89,6 +119,8 @@ async function check(user) {
     return;
   }
   denied = false;
+  // 이 브라우저에서는 학생 첫 화면과 차시도 학번 없이 볼 수 있어요(account.js의 isTeacher).
+  try { localStorage.setItem('resonance.teacher', '1'); } catch { /* 저장이 막힌 브라우저 */ }
   panel(user);
 }
 
@@ -106,7 +138,10 @@ function panel(user) {
   const lessonPick = el('select', { 'aria-label': '차시', onchange: guard(async () => {
     wanted = lessonPick.value;
     if (session?.live) await fb.db.update(room(cls), { 'session/lesson': wanted, 'session/slide': progress[wanted]?.lastSlide ?? null, 'session/showCode': null, 'session/anim': null, 'session/view': null, 'session/step': null, 'session/open': null });
+    if (session?.live) await fill(cls, wanted);
   }) }, ...lessons.map((l) => el('option', { value: l.id }, `${l.id} ${l.title}`)));
+  // 학생 주머니에 이 차시의 활동지를 넣어요. 차시 파일을 못 읽어도 수업은 그대로 진행해요.
+  const fill = (c, lesson) => stock(fb, course, base, c, lesson).catch((e) => { console.error(e); msg.textContent = '이 차시의 활동지를 학생 주머니에 넣지 못했어요. 활동지 글 화면에서 새로 고침해 주세요.'; });
   const last = el('p', { class: 't-last' });
   const start = el('button', { class: 'r-btn r-primary', type: 'button', onclick: guard(begin) }, '수업 시작');
   const before = el('section', { hidden: true }, el('h2', {}, '차시'), lessonPick, last, el('div', { class: 't-row' }, start));
@@ -173,9 +208,21 @@ function panel(user) {
   panel.timer = setInterval(drawSeats, 1000);
 
   const screen = el('div', { class: 't-screen' }, el('span', {}, '반을 고르고 수업을 시작하면 여기에 발표 화면과 같은 화면이 보여요.'));
+  // 위쪽 단추로 세 화면을 오가요. 수업 화면은 숨기기만 해서 수업이 끊기지 않아요.
+  const main = el('main', { class: 't-main' }, el('div', { class: 't-left' }, screen, students), el('div', { class: 't-side' }, el('section', {}, el('h2', {}, '반'), classes, msg), during, before, waiting));
+  const holder = el('div', { hidden: true });
+  let other = null;
+  const go = (i) => {
+    const c = other?.cls() || cls || 1;
+    other?.stop(); other = null;
+    [...nav.children].forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+    main.hidden = i > 0; holder.hidden = !i;
+    if (i) { other = i === 1 ? pinsView(fb, course, c) : worksView(fb, course, base, c); holder.replaceChildren(other.node); } else holder.replaceChildren();
+  };
+  const nav = el('nav', { class: 't-nav', 'aria-label': '조작판 화면' }, ...['수업', '학생 암호', '활동지 글'].map((name, i) => el('button', { type: 'button', 'aria-pressed': String(!i), onclick: () => go(i) }, name)));
   app.replaceChildren(
-    el('header', { class: 't-top' }, brand(), el('div', { class: 't-user' }, el('span', {}, user.email || '교사'), el('a', { class: 'r-btn', href: base.href }, '학생 첫 화면'), el('button', { class: 'r-btn', type: 'button', onclick: () => fb.auth.signOut(fb.au) }, '로그아웃'))),
-    el('main', { class: 't-main' }, el('div', { class: 't-left' }, screen, students), el('div', { class: 't-side' }, el('section', {}, el('h2', {}, '반'), classes, msg), during, before, waiting)));
+    el('header', { class: 't-top' }, brand(), nav, el('div', { class: 't-user' }, el('span', {}, user.email || '교사'), el('a', { class: 'r-btn', href: base.href }, '학생 첫 화면'), el('button', { class: 'r-btn', type: 'button', onclick: () => { localStorage.removeItem('resonance.teacher'); fb.auth.signOut(fb.au); } }, '로그아웃'))),
+    main, holder);
 
   const screenUrl = (extra = '') => new URL(`lessons/${session.lesson}.html?live=tv&class=${cls}${extra}`, base).href;
   function openTv() { if (!window.open(screenUrl(), 'resonance-tv')) msg.textContent = '팝업이 막혔어요. 주소창 옆에서 팝업을 허용해 주세요.'; }
@@ -240,11 +287,26 @@ function panel(user) {
       [`classes/${c}/presence`]: null,
     });
     openTv();
+    await fill(c, lesson);
   }
-  const finish = (c, old) => fb.db.update(fb.at(course.id), {
+  const finish = async (c, old) => {
+    await close(c, old);
+    // 학생 기기가 스스로 로그아웃해요. 꺼져 있던 태블릿도 남지 않게 1분 뒤에 한 번 더 지워요.
+    const ended = Date.now() + offset;
+    setTimeout(async () => {
+      try {
+        const [members, signin] = await Promise.all([fb.db.get(room(c, 'members')), fb.db.get(fb.at(`pins/${course.id}/signin`))]), gone = {};
+        members.forEach((m) => { if (m.val().code === old && signin.child(`${m.key}/at`).val() < ended) gone[m.key] = null; });
+        if (Object.keys(gone).length) await fb.db.update(fb.at(`pins/${course.id}/signin`), gone);
+      } catch (e) { console.warn(e); }
+    }, 65e3);
+  };
+  const close = (c, old) => fb.db.update(fb.at(course.id), {
     [`codes/${old}`]: null,
     [`classes/${c}/session/live`]: false,
     [`classes/${c}/session/code`]: null,
+    [`classes/${c}/session/last`]: old, // 끝난 뒤 1분 동안 쓰던 글을 저장할 수 있게 규칙이 봐요
+    [`classes/${c}/session/ended`]: fb.db.serverTimestamp(),
     [`classes/${c}/session/showCode`]: null,
     ...Object.fromEntries(['anim', 'view', 'step', 'open', 'wait', 'together', 'zoomTogether', 'notice'].map((k) => [`classes/${c}/session/${k}`, null])),
     [`classes/${c}/presence`]: null,
@@ -252,7 +314,7 @@ function panel(user) {
 
   // 조작판에 초점이 있어도 화살표·리모컨으로 넘길 수 있어요.
   document.onkeydown = (e) => {
-    if (!/^(Arrow(Left|Right)|Page(Up|Down))$/.test(e.key) || e.target.closest('select, textarea, input')) return;
+    if (main.hidden || !/^(Arrow(Left|Right)|Page(Up|Down))$/.test(e.key) || e.target.closest('select, textarea, input')) return;
     const frame = screen.querySelector('iframe')?.contentWindow;
     if (frame) { e.preventDefault(); frame.dispatchEvent(new frame.KeyboardEvent('keydown', { key: e.key, cancelable: true })); }
   };

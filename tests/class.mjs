@@ -1,6 +1,6 @@
 // HI-Science 엔진 자동 시험(1단계 추가 기능): 대기 화면, 함께보기, 여백·확대, 펜 도구, 빈 판서 장, 활동지 저장 구조.
 // 준비는 run.mjs와 같아요. 실행: node class.mjs
-import { check, sleep, db, authCall, context, slow, normal, current, inkPixels, panel, startClass, endClass, join, draw, path, HERE, finish, mkdir } from './setup.mjs';
+import { check, sleep, db, authCall, context, slow, normal, current, inkPixels, panel, startClass, endClass, login, join, draw, path, HERE, finish, mkdir } from './setup.mjs';
 
 await mkdir(path.join(HERE, 'shots'), { recursive: true });
 const shot = (p, name) => p.screenshot({ path: path.join(HERE, `shots/${name}.png`) });
@@ -156,7 +156,8 @@ const second = await current(tv);
 await tool('이 장 빼기'); await tv.getByRole('button', { name: '필기까지 지울까요?' }).click();
 check('판서 장', '두 번 눌러 빼면 앞 장으로 돌아감', await until(async () => (await current(tv)) === board && (await current(kids[0])) === board) && !(await get(`boards/1-1-01/${second}`)));
 await endClass(tv);
-await kids[0].waitForURL((u) => !u.search.includes('live')); const t0 = Date.now();
+await kids[0].locator('.r-login').waitFor(); await login(kids[0], 1);
+await kids[0].goto(`https://hxeinstein.github.io/resonance-sci1/lessons/1-1-01.html?ink=1#${board}`); const t0 = Date.now();
 check('복습', '수업 뒤 우리 반 필기·글상자·판서 장을 다시 봄', await until(async () => (await current(kids[0])) === board && (await inkPixels(kids[0])) > 0, 10000), `불러오는 데 ${((Date.now() - t0) / 1000).toFixed(1)}초`);
 await kids[0].keyboard.press('ArrowLeft'); await sleep(300);
 check('복습', '글상자와 메모도 보임', (await notes(kids[0])).length === 2);
@@ -165,6 +166,7 @@ check('복습', '우리 반 필기를 끄면 판서 장도 빠짐', (await kids[
 const left = await get('session');
 check('저장', '끝나면 대기·공지·확대·함께보기 상태가 지워짐', !['wait', 'notice', 'view', 'together', 'zoomTogether', 'code', 'anim'].some((k) => k in left));
 check('활동지', '수업이 끝나도 활동지 기록이 남고 본인은 볼 수 있음', (await db(`${R}/${mine}`, 'GET', undefined, tok)).data?.blanks?.['s04-why'] === '세포가 10만 배');
+await db(`${R}/session/ended`, 'PUT', Date.now() - 61e3); // 끝나고 1분은 쓰던 글을 마저 저장할 수 있어요
 check('규칙', '막힘: 수업이 끝난 뒤 활동지 고치기', (await put(`${mine}/blanks/s04-why`, '바꿈', tok)) === 401);
 const again = await startClass(4);
 await again.tv.getByRole('button', { name: '수업 화면 보기' }).click(); await sleep(500);

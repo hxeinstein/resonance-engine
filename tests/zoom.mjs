@@ -1,6 +1,6 @@
 // HI-Science 엔진 자동 시험(확대/축소). 카드(s06)·빈칸(s07)·산책로(s08)가 있는 진짜 차시 파일로 확인해요.
 // 실행: node zoom.mjs   (준비는 run.mjs와 같아요. resonance-sci1 폴더가 옆에 있어야 해요)
-import { check, sleep, db, context, current, panel, startClass, endClass, join, draw, path, HERE, SITE, finish, mkdir } from './setup.mjs';
+import { check, sleep, db, context, current, panel, startClass, endClass, login, join, draw, path, HERE, SITE, finish, mkdir } from './setup.mjs';
 
 process.env.LESSON ||= path.join(HERE, '../../resonance-sci1/lessons/1-1-01.html');
 await mkdir(path.join(HERE, 'shots'), { recursive: true });
@@ -39,6 +39,7 @@ const tap = (page, x, y) => page.touchscreen.tap(x, y).then(() => sleep(120));
 // ---------- 복습 모드(태블릿 크기, 손가락) ----------
 const size = { width: 1280, height: 800 };
 const tab = await (await context({ hasTouch: true, isMobile: true, viewport: size })).newPage();
+await login(tab, 20);
 const open = async (id) => { await tab.goto('about:blank'); await tab.goto(`${SITE}/resonance-sci1/lessons/1-1-01.html#${id}`); await tab.waitForFunction((k) => document.querySelector('.slide.r-on')?.dataset.id === k && document.querySelector('.r-rate'), id); await sleep(150); };
 await open('s01');
 check('이어받기', '임시 넘기기가 꺼지고 엔진 단추만 보임', await tab.evaluate(() => getComputedStyle(document.getElementById('temp-nav')).display === 'none' && document.querySelectorAll('.slide.active').length === 1 && document.querySelectorAll('.r-bar').length === 1));
@@ -91,6 +92,7 @@ check('넘기기', '다른 장으로 가면 1배로', (await current(tab)) === '
 
 // ----- s06 카드 끌기: 1·2·4배, 손가락과 마우스 -----
 const pc = await (await context({ viewport: size })).newPage();
+await login(pc, 21);
 await pc.goto(`${SITE}/resonance-sci1/lessons/1-1-01.html#s06`);
 await pc.waitForFunction(() => document.querySelector('.slide.r-on')?.dataset.id === 's06' && document.querySelector('.r-rate'));
 await open('s06');
@@ -163,8 +165,9 @@ s8 = await view(tab);
 }
 await shot(tab, 'zoom-walk');
 
-// ----- 활동지 칸 -----
-await open('s09');
+// ----- 활동지 칸(수업한 차시의 '수업 뒤에도' 활동지라야 쓸 수 있어요) -----
+await db('sci1/classes/1/pocket/1-1-01/slides/s09', 'PUT', { title: '활동지', after: true });
+await open('s09'); await tab.waitForFunction(() => document.querySelector('.r-stage [data-blank=s09-small]').isContentEditable);
 await pinch(tab, [400, 300], 150, 300);
 {
   const v = await view(tab), r = await middle('[data-blank=s09-small]');

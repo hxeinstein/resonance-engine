@@ -1,7 +1,7 @@
 // HI-Science 엔진 자동 시험(1단계): 교사 창 1개(조작판+TV)와 학생 창 여러 개.
 // 먼저 켜 두기: firebase emulators:start --only auth,database --project demo-resonance  (tests 폴더에서)
 // 실행: node run.mjs
-import { mkdir, path, HERE, SITE, check, sleep, db, authCall, stranger, context, slow, normal, current, spy, inkPixels, panel, startClass, endClass, typeCode, join, draw, finish } from './setup.mjs';
+import { mkdir, path, HERE, SITE, check, sleep, db, authCall, stranger, context, slow, normal, current, spy, inkPixels, panel, startClass, endClass, login, typeCode, join, draw, finish } from './setup.mjs';
 
 let { tv, code } = await startClass(1);
 check('기능', "'수업 시작' 때 TV 대기 화면에 4자리 코드", /^\d{4}$/.test(code), `코드 ${code}`);
@@ -89,11 +89,12 @@ const noCode = await db(`${S}/members/${anon.localId}`, 'PUT', { num: 5, code: '
 const blank = await db(`${S}/members/${anon.localId}`, 'PUT', { num: 5 }, anon.idToken);
 check('③', '코드 없이 / 틀린 코드로 직접 쓰기', noCode.status === 401 && blank.status === 401, `응답 ${blank.status} / ${noCode.status}`);
 const lone = await (await context()).newPage();
+await login(lone, 20);
 await typeCode(lone, code === '1234' ? '4321' : '1234');
-await lone.getByText('지금 쓰는 수업 코드가 아니에요').waitFor();
-check('③', '틀린 코드로 입장 시도', true, '번호 화면으로 안 넘어감');
+await lone.getByText('지금 수업 코드가 아니에요').waitFor();
+check('③', '틀린 코드로 입장 시도', true, '안내만 나오고 안 넘어감');
 await lone.goto(`${SITE}/resonance-sci1/lessons/1-1-01.html?live=student`);
-await lone.waitForURL(/#join/);
+await lone.locator('.r-join[open]').waitFor();
 check('③', '코드 없이 수업 주소로 바로 열기', true, '코드 입력 화면으로 돌아감');
 
 // ---------- 차시 바꾸기 ----------
@@ -109,14 +110,19 @@ await tv.keyboard.press('ArrowRight'); await sleep(300); // s03에서 끝내기
 const old = code;
 await endClass(tv);
 await Promise.all(students.map((p) => p.waitForURL((u) => !u.search.includes('live'))));
+await Promise.all(students.map((p) => p.locator('.r-login').waitFor()));
+check('기능', '끝내면 학생은 모두 자동으로 로그아웃', (await Promise.all(students.map((p) => p.getByText('수업이 끝나서 로그아웃했어요').isVisible()))).every(Boolean));
+await login(students[0], 1, { cls: 1 });
+await students[0].goto(`${SITE}/resonance-sci1/lessons/1-1-01.html?ink=1#s03`);
 await students[0].locator('.r-bar').waitFor();
 await students[0].keyboard.press('ArrowLeft');
-await sleep(800);
-check('기능', '끝내면 학생은 복습 모드(혼자 넘기기 + 우리 반 필기)', (await current(students[0])) === 's02' && (await inkPixels(students[0])) > 0, 's03 → s02로 직접 넘김, 필기 보임');
+await sleep(1500);
+check('기능', '다시 로그인하면 복습 모드(혼자 넘기기 + 우리 반 필기)', (await current(students[0])) === 's02' && (await inkPixels(students[0])) > 0, 's03 → s02로 직접 넘김, 필기 보임');
 const left = await db('sci1/codes');
 check('③', '끝나면 코드가 지워짐', left.data === null && !(await db(`${S}/session/code`)).data, '두 곳 모두 없음');
-await typeCode(lone, old);
-await lone.getByText('지금 쓰는 수업 코드가 아니에요').waitFor();
+await lone.locator('.r-join input').fill(old);
+await lone.getByRole('button', { name: '들어가기', exact: true }).click(); await sleep(600);
+if (!(await lone.getByText('지금 수업 코드가 아니에요').isVisible())) throw new Error('끝난 코드 안내가 없어요');
 const dead = await db(`${S}/members/${anon.localId}`, 'PUT', { num: 5, code: old }, anon.idToken);
 check('③', '끝난 코드로는 입장 불가', dead.status === 401, `화면 안내 + 직접 쓰기 응답 ${dead.status}`);
 
@@ -124,6 +130,7 @@ check('③', '끝난 코드로는 입장 불가', dead.status === 401, `화면 �
 ({ tv, code } = await startClass(2));
 await tv.getByRole('button', { name: '수업 화면 보기' }).click();
 await tv.keyboard.press('ArrowRight'); await sleep(500);
+await students[0].goto(`${SITE}/resonance-sci1/`); await students[0].getByRole('button', { name: '로그아웃' }).click(); await students[0].locator('.r-login').waitFor();
 await join(students[0], code, 7);
 await sleep(500);
 check('②', '1반 필기가 2반에는 안 보임', (await current(tv)) === 's02' && (await inkPixels(tv)) === 0 && (await inkPixels(students[0])) === 0, '같은 슬라이드 s02, 필기 0px');
@@ -201,6 +208,7 @@ check('⑤', '실제 계산 시간 × 6: 펜이 한 번 움직일 때', pen < 16
 
 // 첫 화면 열림
 const cold = await (await context()).newPage();
+await login(cold, 25);
 await normal(students[0]);
 await cold.goto('about:blank');
 await slow(cold, '새 창');
