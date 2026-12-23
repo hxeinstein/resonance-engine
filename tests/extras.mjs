@@ -98,7 +98,8 @@ await tool(panel, '집중벨 끄기').click();
 check('집중벨', '끄면 하던 화면으로', await until(async () => (await a.locator('.r-bell').count()) === 0)); await shot(panel, 'tools-panel');
 
 // ---------- 이름표 ----------
-await panel.locator('.t-fold').click(); await panel.locator('.t-names summary').click(); await panel.getByLabel('이름표').fill('1 가나다\n2. 라마바');
+const goTo = (name) => panel.getByRole('navigation', { name: '조작판 화면' }).getByRole('button', { name, exact: true }).click();
+await goTo('명단·암호'); await panel.getByLabel('이름 명단').fill('1 가나다\n2. 라마바'); await goTo('수업'); await panel.locator('.t-fold').click();
 check('이름표', '학생 칸에 이름이 보임', (await panel.locator('.t-seat').nth(1).innerText()).includes('라마바'));
 check('이름표', '인터넷에는 저장하지 않음', !JSON.stringify((await db('')).data).includes('라마바'));
 

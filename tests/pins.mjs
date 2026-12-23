@@ -35,7 +35,7 @@ const stop = (code) => db('sci1', 'PATCH', { [`codes/${code}`]: null, 'classes/2
 const joinIn = (who, n, code) => db(`${R}/members/${who.localId}`, 'PUT', { num: n, code }, who.idToken);
 const write = (who, n, text, slide = 's04', lesson = 'L1') => db(`${R}/sheets/${lesson}/${slide}/${n}/blanks/${slide}-why`, 'PUT', text, who.idToken);
 
-await db('sci1/roster/2/count', 'PUT', 20, T);
+// 2반은 인원을 정하지 않아서 기본값 20명이에요.
 
 // ---------- 첫 암호 ----------
 check('수업이 없으면 첫 암호를 못 정함', !(await setPin(A, 2, 3, h(1), '4821')).ok);
@@ -67,6 +67,13 @@ check('암호를 안 넣어 보고 로그인하면 막힘', !(await enter(B, 2, 
 check('틀린 암호로는 로그인 안 됨', !(await login(B, 2, 3, h(5))) && (await state('1203')).n === 1);
 check('틀린 횟수를 스스로 지우지 못함', !(await db(`${P}/fail/1203`, 'DELETE', undefined, B.idToken)).ok);
 check('맞으면 로그인되고 횟수가 지워짐', await login(B, 2, 3, h(1)) && (await state('1203')).total === 0);
+await db('sci1/roster/2/out/3', 'PUT', true, T);
+check('명단에서 빠진 번호는 맞는 암호로도 로그인 안 됨', !(await login(C, 2, 3, h(1))));
+check('빠진 번호는 로그인 시간을 늘리지 못함', !(await db(`${P}/signin/${B.localId}/until`, 'PUT', soon(110), B.idToken)).ok);
+check('학생은 명단을 읽거나 고치지 못함', !(await db('sci1/roster/2', 'GET', undefined, B.idToken)).ok && !(await db('sci1/roster/2/out/3', 'DELETE', undefined, B.idToken)).ok);
+check('명단에는 교사도 이름을 저장할 수 없음', !(await db('sci1/roster/2/names', 'PUT', '홍길동', T)).ok && !(await db('sci1/roster/2/out/4', 'PUT', '홍길동', T)).ok);
+await db('sci1/roster/2/out/3', 'DELETE', undefined, T);
+check('다시 넣으면 로그인됨', await login(C, 2, 3, h(1)));
 check('로그인한 학생이 다른 학번으로 바꾸지 못함', !(await db(`${P}/signin/${B.localId}`, 'PATCH', { sid: '1204', num: 4 }, B.idToken)).ok);
 check('로그인 시간을 2시간 넘게 늘리지 못함', !(await db(`${P}/signin/${B.localId}/until`, 'PUT', soon(300), B.idToken)).ok);
 check('쓰는 동안 2시간까지는 늘어남', (await db(`${P}/signin/${B.localId}/until`, 'PUT', soon(119), B.idToken)).ok);

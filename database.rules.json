@@ -52,7 +52,7 @@
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",
             ".write": "(auth != null && auth.uid === 'Vj660OPFiGhvcnhnbHYvnYkGWIi2' && !newData.exists()) || (auth != null && auth.uid === $uid && (!newData.exists() || ((data.child('until').isNumber() && data.child('until').val() > now) && newData.child('sid').val() === data.child('sid').val() && newData.child('cls').val() === data.child('cls').val() && newData.child('num').val() === data.child('num').val() && newData.child('at').val() === data.child('at').val() && newData.child('code').val() === data.child('code').val()) || (newData.child('at').val() === now && ((root.child('pins/' + $course).child('guess/' + auth.uid).child('sid').val() === newData.child('sid').val() && (root.child('pins/' + $course).child('guess/' + auth.uid).child('at').isNumber() && root.child('pins/' + $course).child('guess/' + auth.uid).child('at').val() > now - 60000) && root.child('pins/' + $course).child('guess/' + auth.uid).child('hash').val() === root.child('pins/' + $course).child('secret/' + newData.child('sid').val()).val()) || (!root.child('pins/' + $course).child('secret/' + newData.child('sid').val()).exists() && newData.parent().parent().child('secret/' + newData.child('sid').val()).exists() && newData.child('code').isString() && ((root.child($course + '/classes/' + newData.child('cls').val() + '/session').child('live').val() === true && root.child($course + '/classes/' + newData.child('cls').val() + '/session').child('code').val() === newData.child('code').val()) || ((root.child('pins/' + $course).child('open/' + newData.child('sid').val()).child('until').isNumber() && root.child('pins/' + $course).child('open/' + newData.child('sid').val()).child('until').val() > now) && root.child('pins/' + $course).child('open/' + newData.child('sid').val()).child('code').val() === newData.child('code').val())))))))",
-            ".validate": "newData.hasChildren(['sid', 'cls', 'num', 'at', 'until']) && newData.child('sid').val() === '1' + newData.child('cls').val() + (newData.child('num').val() < 10 ? '0' : '') + newData.child('num').val() && newData.child('num').val() <= (root.child($course + '/roster/' + newData.child('cls').val() + '/count').exists() ? root.child($course + '/roster/' + newData.child('cls').val() + '/count').val() : 30)",
+            ".validate": "newData.hasChildren(['sid', 'cls', 'num', 'at', 'until']) && newData.child('sid').val() === '1' + newData.child('cls').val() + (newData.child('num').val() < 10 ? '0' : '') + newData.child('num').val() && newData.child('num').val() <= (root.child($course + '/roster/' + newData.child('cls').val() + '/count').exists() ? root.child($course + '/roster/' + newData.child('cls').val() + '/count').val() : 20) && root.child($course + '/roster/' + newData.child('cls').val() + '/out/' + newData.child('num').val()).val() !== true",
             "sid": {
               ".validate": "newData.isString()"
             },
@@ -770,6 +770,11 @@
         "$cls": {
           "count": {
             ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0"
+          },
+          "out": {
+            "$num": {
+              ".validate": "$num.matches(/^([1-9]|[12][0-9]|30)$/) && newData.val() === true"
+            }
           },
           "$other": {
             ".validate": false

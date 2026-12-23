@@ -62,7 +62,7 @@ const pins = {
       $uid: {
         '.read': 'auth != null && auth.uid === $uid',
         '.write': `(${TEACHER} && !newData.exists()) || (auth != null && auth.uid === $uid && (!newData.exists() || (${later("data.child('until')")} && ${same}) || (newData.child('at').val() === now && ((${right(sid)}) || (${first})))))`,
-        '.validate': `newData.hasChildren(['sid', 'cls', 'num', 'at', 'until']) && ${sid} === '1' + ${cls} + (${num} < 10 ? '0' : '') + ${num} && ${num} <= (root.child($course + '/roster/' + ${cls} + '/count').exists() ? root.child($course + '/roster/' + ${cls} + '/count').val() : 30)`,
+        '.validate': `newData.hasChildren(['sid', 'cls', 'num', 'at', 'until']) && ${sid} === '1' + ${cls} + (${num} < 10 ? '0' : '') + ${num} && ${num} <= (root.child($course + '/roster/' + ${cls} + '/count').exists() ? root.child($course + '/roster/' + ${cls} + '/count').val() : 20) && root.child($course + '/roster/' + ${cls} + '/out/' + ${num}).val() !== true`,
         sid: { '.validate': 'newData.isString()' },
         cls: { '.validate': 'newData.isString() && newData.val().matches(/^[1-8]$/)' },
         num: { '.validate': 'newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0' },
@@ -209,7 +209,7 @@ const subject = {
       },
     },
   },
-  roster: { $cls: { count: { '.validate': 'newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0' }, $other: no } },
+  roster: { $cls: { count: { '.validate': 'newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0' }, out: { $num: { '.validate': "$num.matches(/^([1-9]|[12][0-9]|30)$/) && newData.val() === true" } }, $other: no } }, // out: 전출 등으로 빠진 번호. 이름은 저장하지 않아요
 };
 
 await writeFile(new URL('../database.rules.json', import.meta.url), `${JSON.stringify({ rules: { pins, $subject: subject } }, null, 2)}\n`);

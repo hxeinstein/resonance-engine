@@ -1,6 +1,8 @@
 // HI-Science 엔진 v1: 슬라이드 보기, 넘기기, 반별 필기, 화면 동기화, 집중 표시
 // 차시 파일과 과목 첫 화면은 이 파일 하나만 불러요. 로그인(account.js)과 활동지(sheets.js)는 엔진이 이어서 불러요.
 
+import { watchRoster } from './roster.js';
+
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const W = 1600, H = 900;
 const NUMS = 30;
@@ -1102,16 +1104,16 @@ async function presenter(view, ctx) {
   view.root.append(el('div', { class: 'r-corner' }, inPanel ? null : fullButton(), spotEnd, teamEnd, zoomJoint, joint, chip));
 
   // 대기 화면에 보일 접속·미접속 번호. 대기 화면에서만 써요(수업 중 TV에는 학생 정보를 띄우지 않아요).
-  let present = {}, size = NUMS, lid = '';
+  let present = {}, roster = [], lid = '';
   const numbers = el('div', { class: 'r-present' });
   const drawNumbers = () => {
     const on = (n) => Object.keys(present[n] || {}).length > 0;
-    const all = Array.from({ length: NUMS }, (_, i) => i + 1).filter((n) => n <= size || on(n));
+    const all = Array.from({ length: NUMS }, (_, i) => i + 1).filter((n) => roster.includes(n) || on(n));
     numbers.replaceChildren(
       el('p', {}, `접속 ${all.filter(on).length}명 · 미접속 ${all.filter((n) => !on(n)).length}명`),
       el('div', {}, ...all.map((n) => el('span', { class: on(n) ? 'on' : null }, String(n)))));
   };
-  fb.db.onValue(fb.at(`${ctx.course.id}/roster/${cls}/count`), (s) => { size = s.val() || NUMS; drawNumbers(); }, () => {});
+  watchRoster(fb, ctx.course, cls, (r) => { roster = r.nums; drawNumbers(); }, () => {});
   let stopNumbers = null;
 
   let now = work.scene(ctx, null, '', {});

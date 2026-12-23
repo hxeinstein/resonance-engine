@@ -3,8 +3,9 @@ import { el, allLessons } from './engine.js';
 import { sidOf } from './account.js';
 import { lessonSheets, forgetSheets, untilText } from './sheets.js';
 import { xlsx, download, tsv } from './xlsx.js';
+import { SEATS, rosterOf, watchRoster, readNames, keepNames, parseNames } from './roster.js';
 
-const SEATS = 30, CLASSES = 8, WAIT = 10 * 60e3;
+const CLASSES = 8, WAIT = 10 * 60e3;
 const TEXTS = '+text', PENS = '+pen', EXTRA = { [TEXTS]: '글상자에 쓴 글', [PENS]: '펜 필기' }; // 글칸 이름에는 +를 못 써서 겹치지 않아요
 const button = (text, onclick, kind = '') => el('button', { class: `r-btn ${kind}`, type: 'button', onclick }, text);
 // 되돌리기 어려운 일은 두 번 눌러야 해요.
@@ -27,10 +28,10 @@ export async function stock(fb, course, base, c, lesson) {
   if (sheets.length) await fb.db.set(fb.at(`${course.id}/classes/${c}/pocket/${lesson}/slides`), Object.fromEntries(sheets.map((s) => [s.id, { title: s.title, after: s.after }])));
 }
 
-// ---------- 학생 암호 ----------
+// ---------- 명단·암호 ----------
 export function pinsView(fb, course, first) {
   const at = (p) => fb.at(`pins/${course.id}/${p}`);
-  let cls = null, stops = [], set = {}, fail = {}, open = {}, size = SEATS, offset = 0, picked = null;
+  let cls = null, stops = [], set = {}, fail = {}, open = {}, roster = rosterOf(null), offset = 0, picked = null, nick = {};
   const msg = el('p', { class: 'r-msg', role: 'alert' }), tally = el('h2', {}, '반을 골라 주세요'), grid = el('div', { class: 't-grid' }), side = el('div', { class: 't-pick', hidden: true });
   const guard = (fn) => async () => { msg.textContent = ''; try { await fn(); } catch (e) { console.error(e); msg.textContent = '처리하지 못했어요. 인터넷과 로그인 상태를 확인해 주세요.'; } };
   const lockOf = (f) => (!f ? '' : f.total >= 30 ? '잠김' : f.n >= 5 && f.at + WAIT > Date.now() + offset ? `잠김 ${Math.ceil((f.at + WAIT - Date.now() - offset) / 60e3)}분` : '');
@@ -46,23 +47,31 @@ export function pinsView(fb, course, first) {
     const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
     await fb.db.set(at(`open/${sid}`), { code, until: Date.now() + offset + WAIT });
   };
+  const rollAt = (p) => fb.at(`${course.id}/roster/${cls}${p}`);
   let drawn = '';
   function draw() {
     if (!cls) return;
-    const seats = Array.from({ length: SEATS }, (_, i) => i + 1).filter((n) => n <= size || set[n]);
-    const yes = seats.filter((n) => set[n]).length, f = (n) => fail[sidOf(cls, n)];
-    const now = JSON.stringify([cls, size, set, picked, seats.map((n) => [lockOf(f(n)), windowOf(sidOf(cls, n))])]);
+    const { nums, out, count } = roster, seats = Array.from({ length: SEATS }, (_, i) => i + 1).filter((n) => n <= count || set[n]);
+    const yes = nums.filter((n) => set[n]).length, f = (n) => fail[sidOf(cls, n)];
+    const now = JSON.stringify([cls, roster, set, picked, nick, seats.map((n) => [lockOf(f(n)), windowOf(sidOf(cls, n))])]);
     if (now === drawn) return;
     drawn = now;
-    tally.textContent = `${cls}반 ${size}명 · 암호 정함 ${yes}명 · 안 정함 ${seats.length - yes}명`;
+    tally.textContent = `${cls}반 ${nums.length}명 · 암호 정함 ${yes}명 · 안 정함 ${nums.length - yes}명`;
     grid.replaceChildren(...seats.map((n) => {
-      const lock = lockOf(f(n)), win = windowOf(sidOf(cls, n));
-      return el('button', { type: 'button', class: `t-seat${lock ? ' away' : set[n] ? ' on' : ' dup'}`, 'aria-pressed': String(picked === n), onclick: () => { picked = n; draw(); } }, String(n), el('small', {}, lock || (set[n] ? '정함' : win ? '열림' : '안 정함')));
+      const lock = lockOf(f(n)), win = windowOf(sidOf(cls, n)), name = nick[n] ? el('i', {}, nick[n]) : null, press = { type: 'button', 'aria-pressed': String(picked === n), onclick: () => { picked = n; draw(); } };
+      if (!nums.includes(n)) return el('button', { ...press, class: 't-seat gone' }, String(n), el('small', {}, '빠짐'), name);
+      return el('button', { ...press, class: `t-seat${lock ? ' away' : set[n] ? ' on' : ' dup'}` }, String(n), el('small', {}, lock || (set[n] ? '정함' : win ? '열림' : '안 정함')), name);
     }));
     side.hidden = !picked;
     if (!picked) return;
     const sid = sidOf(cls, picked), win = windowOf(sid), n = picked;
-    side.replaceChildren(el('h2', {}, `${cls}반 ${n}번 (${sid})`), ...(set[n]
+    const head = el('h2', {}, `${cls}반 ${n}번 (${sid})`);
+    if (!nums.includes(n)) {
+      side.replaceChildren(head, el('p', {}, n > count ? '마지막 번호보다 뒤의 번호예요. 우리 반이면 아래에서 마지막 번호를 늘려 주세요.' : '명단에서 뺀 번호예요. 로그인할 수 없고 모둠에도 들어가지 않아요.'),
+        ...(out.includes(n) ? [el('div', { class: 't-row' }, button('다시 넣기', guard(() => fb.db.remove(rollAt(`/out/${n}`))), 'r-primary'))] : []), el('p', { class: 't-hint' }, "써 둔 글은 그대로 있어요. '활동지 글'에서 볼 수 있어요."));
+      return;
+    }
+    side.replaceChildren(head, ...(set[n]
       ? [el('p', {}, lockOf(f(n)) ? '여러 번 틀려서 막혀 있어요. 초기화하면 바로 풀려요.' : '암호를 정했어요. 암호는 아무에게도 보이지 않아요.'),
         el('div', { class: 't-row' }, sure('암호 초기화', '정말 초기화할까요?', guard(() => reset(sid, n)))),
         el('p', { class: 't-hint' }, '초기화하면 학생이 암호를 새로 정해야 해요. 써 둔 글은 그대로 남아요.')]
@@ -71,25 +80,44 @@ export function pinsView(fb, course, first) {
           el('div', { class: 't-row' }, button('닫기', guard(() => fb.db.remove(at(`open/${sid}`)))))]
         : [el('p', {}, '아직 암호를 안 정했어요. 수업 시간에는 수업 코드로 바로 정할 수 있어요.'),
           el('div', { class: 't-row' }, button('잠깐 열기(10분)', guard(() => letIn(sid)), 'r-primary')),
-          el('p', { class: 't-hint' }, '수업 시간이 아닐 때 이 학생만 암호를 정하게 해 줘요.')]));
+          el('p', { class: 't-hint' }, '수업 시간이 아닐 때 이 학생만 암호를 정하게 해 줘요.')]),
+      el('div', { class: 't-row' }, sure('명단에서 빼기(전출)', '정말 뺄까요?', guard(() => fb.db.set(rollAt(`/out/${n}`), true)))),
+      el('p', { class: 't-hint' }, '빼면 로그인과 모둠에서 빠져요. 써 둔 글은 남고, 언제든 다시 넣을 수 있어요.'));
   }
   const choose = (c) => {
     stops.forEach((s) => s());
-    cls = c; set = {}; picked = null; drawn = '';
+    cls = c; set = {}; picked = null; drawn = ''; names.value = readNames(course, c); nick = parseNames(names.value, c); rollNote();
     stops = [
       fb.db.onValue(at(`pinset/${c}`), (s) => { set = s.val() || {}; if (Array.isArray(set)) set = { ...set }; draw(); }),
       fb.db.onValue(at('fail'), (s) => { fail = s.val() || {}; draw(); }),
       fb.db.onValue(at('open'), (s) => { open = s.val() || {}; draw(); }),
-      fb.db.onValue(fb.at(`${course.id}/roster/${c}/count`), (s) => { size = s.val() || SEATS; sizePick.value = String(size); draw(); }),
+      watchRoster(fb, course, c, (r) => { roster = r; sizePick.value = String(r.count); rollNote(); draw(); }),
     ];
   };
-  const sizePick = el('select', { 'aria-label': '인원수', onchange: guard(async () => { if (cls) await fb.db.set(fb.at(`${course.id}/roster/${cls}/count`), Number(sizePick.value)); }) },
-    ...Array.from({ length: SEATS }, (_, i) => el('option', { value: String(i + 1) }, `${i + 1}명`)));
+  const sizePick = el('select', { 'aria-label': '마지막 번호', onchange: guard(async () => { if (cls) await fb.db.set(rollAt('/count'), Number(sizePick.value)); }) },
+    ...Array.from({ length: SEATS }, (_, i) => el('option', { value: String(i + 1) }, `${i + 1}번`)));
+  // 이름은 이 컴퓨터에만 두고, 단추를 누르면 번호만 인터넷 명단에 맞춰요.
+  const names = el('textarea', { rows: '8', 'aria-label': '이름 명단', placeholder: '1\t김하나\n2\t이두리', spellcheck: 'false', autocomplete: 'off', oninput: () => {
+    if (!cls) return;
+    if (!keepNames(course, cls, names.value)) msg.textContent = '이 브라우저에는 이름을 저장할 수 없어요.';
+    nick = parseNames(names.value, cls); rollNote(); draw();
+  } });
+  const rollWord = el('p', { class: 't-hint' });
+  const fit = button('이 명단대로 번호 맞추기', guard(async () => {
+    const list = Object.keys(nick).map(Number), last = Math.max(...list);
+    await fb.db.set(rollAt(''), { count: last, out: Object.fromEntries(Array.from({ length: last }, (_, i) => i + 1).filter((n) => !list.includes(n)).map((n) => [n, true])) });
+  }), 'r-primary');
+  function rollNote() {
+    const list = Object.keys(nick).map(Number), lines = names.value.split('\n').filter((l) => l.trim()).length, same = list.join() === roster.nums.join();
+    fit.disabled = !list.length || same;
+    rollWord.textContent = !lines ? '' : `${list.length}명을 읽었어요.${lines > list.length ? ` 번호가 없거나 겹친 ${lines - list.length}줄은 뺐어요.` : ''}${list.length && same ? ' 지금 명단과 같아요.' : ''}`;
+  }
   fb.db.onValue(fb.at('.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
   const timer = setInterval(draw, 5000), picker = classPicker(choose);
   const node = el('main', { class: 't-page' }, picker, msg,
     el('div', { class: 't-two' },
-      el('section', { class: 't-card' }, tally, grid, el('p', { class: 't-hint' }, '번호를 누르면 초기화하거나 잠깐 열어 줄 수 있어요.'), el('label', { class: 't-size' }, '우리 반 인원수', sizePick)), side));
+      el('section', { class: 't-card' }, tally, grid, el('p', { class: 't-hint' }, '번호를 누르면 암호를 초기화하거나, 전출 간 번호를 뺄 수 있어요.'), el('label', { class: 't-size' }, '마지막 번호', sizePick)), side),
+    el('section', { class: 't-card t-roll' }, el('h2', {}, '이름 명단 (이 컴퓨터에만 저장)'), el('p', {}, '구글 시트나 엑셀에서 번호와 이름 두 칸을 복사해서 붙여 넣으세요. 이름은 인터넷에 올라가지 않고, 이 컴퓨터의 이 브라우저에만 남아요. 칸을 비우면 지워져요.'), names, rollWord, el('div', { class: 't-row' }, fit)));
   if (first) picker.choose(first);
   return { node, stop() { clearInterval(timer); stops.forEach((s) => s()); }, cls: () => cls };
 }
@@ -98,14 +126,14 @@ export function pinsView(fb, course, first) {
 export function worksView(fb, course, base, first) {
   const lessons = allLessons(course), titleOf = (id) => { const l = lessons.find((x) => x.id === id); return l ? `${id} ${l.title}` : id; };
   const room = (c, p) => fb.at(`${course.id}/classes/${c}/${p}`);
-  let cls = null, data = {}, pocket = {}, size = SEATS, lesson = null, num = null, tab = 'lesson', turn = 0, book = {};
+  let cls = null, data = {}, pocket = {}, nums = [], lesson = null, num = null, tab = 'lesson', turn = 0, book = {};
   const msg = el('p', { class: 'r-msg', role: 'alert' }), body = el('div', {});
   const guard = (fn) => async () => { msg.textContent = ''; try { await fn(); } catch (e) { console.error(e); msg.textContent = '처리하지 못했어요. 인터넷과 로그인 상태를 확인해 주세요.'; } };
   const ids = (d, p) => [...new Set([...lessons.map((l) => l.id).filter((id) => d[id] || p[id]), ...Object.keys(d)])];
 
   // 차시 파일에 적힌 활동지와 저장된 글을 맞춰요. 파일에서 빠지거나 이름이 바뀐 칸에 쓴 글도 버리지 않고 뒤에 붙여요.
   async function load(c) {
-    const [s, p, r, gs, gi, hs, hi] = await Promise.all([fb.db.get(room(c, 'sheets')), fb.db.get(room(c, 'pocket')), fb.db.get(fb.at(`${course.id}/roster/${c}/count`)), ...['groupSets', 'groupInk', 'handouts', 'handoutInk'].map((k) => fb.db.get(room(c, k)))]);
+    const [s, p, r, gs, gi, hs, hi] = await Promise.all([fb.db.get(room(c, 'sheets')), fb.db.get(room(c, 'pocket')), fb.db.get(fb.at(`${course.id}/roster/${c}`)), ...['groupSets', 'groupInk', 'handouts', 'handoutInk'].map((k) => fb.db.get(room(c, k)))]);
     const d = {}, books = {}, teams = {};
     const note = (l, sl, n, b, v) => { (((d[l] ??= {})[sl] ??= {})[n] ??= {})[b] = v; };
     // 펜으로 쓴 것은 획 수만, 글상자는 글을 한 칸에 모아요. 모둠에서는 그 번호가 쓴 것만 세요.
@@ -153,7 +181,7 @@ export function worksView(fb, course, base, first) {
       }
       books[id] = list;
     }));
-    return { d, pk, size: r.val() || SEATS, books };
+    return { d, pk, nums: rosterOf(r.val()).nums, books };
   }
   const answer = (cell, v) => (cell.tick ? (v === '1' ? '✓' : v) : v);
   // 표 한 줄: 학번, 차시, 활동지, 질문, 답
@@ -177,7 +205,7 @@ export function worksView(fb, course, base, first) {
     download(xlsx([{ name: '활동지 글', widths: WIDE, rows: [HEAD, ...list] }]), `${name} ${day()}.xlsx`);
   });
 
-  const range = () => Array.from({ length: SEATS }, (_, i) => i + 1).filter((n) => n <= size || Object.values(data).some((l) => Object.values(l).some((s) => s[n])));
+  const range = () => Array.from({ length: SEATS }, (_, i) => i + 1).filter((n) => nums.includes(n) || Object.values(data).some((l) => Object.values(l).some((s) => s[n])));
   const wrote = (n) => Object.values(data).some((l) => Object.values(l).some((s) => s[n]));
   function deadline() {
     const p = pocket[lesson], after = p && Object.values(p.slides || {}).some((s) => s.after);
@@ -231,7 +259,7 @@ export function worksView(fb, course, base, first) {
     await Promise.all(Object.keys(before).map((id) => stock(fb, course, base, c, id).catch((e) => console.warn(e))));
     const got = await load(c);
     if (mine !== turn) return;
-    data = got.d; pocket = got.pk; size = got.size; book = got.books;
+    data = got.d; pocket = got.pk; nums = got.nums; book = got.books;
     draw();
   }
   const picker = classPicker((c) => { cls = c; num = null; lesson = null; body.replaceChildren(el('p', { class: 'r-empty' }, '글을 모으는 중이에요…')); guard(fetchAll)(); });
@@ -245,11 +273,11 @@ export function worksView(fb, course, base, first) {
     if (Object.keys((await fb.db.get(fb.at(`${course.id}/codes`))).val() || {}).length) { msg.textContent = '수업이 켜져 있어요. 수업을 끝낸 뒤에 해 주세요.'; return; }
     await clearYear(fb, course);
     word.value = ''; wipe.disabled = true;
-    msg.textContent = '학생 글과 암호를 모두 비웠어요.';
+    msg.textContent = '학생 글과 암호, 이 컴퓨터의 이름 명단을 모두 비웠어요.';
     if (cls) await fetchAll();
   }), 'r-danger');
   wipe.disabled = true;
-  year.append(el('p', {}, '3월에 새 학생이 같은 학번을 쓰기 전에 해 주세요. 먼저 8개 반의 글을 엑셀로 받고, 그다음에 학생 글과 암호를 비워요. 선생님 필기와 진도는 그대로 남아요.'),
+  year.append(el('p', {}, '3월에 새 학생이 같은 학번을 쓰기 전에 해 주세요. 먼저 8개 반의 글을 엑셀로 받고, 그다음에 학생 글과 암호, 빠진 번호, 이 컴퓨터의 이름 명단을 비워요. 선생님 필기와 진도는 그대로 남아요.'),
     el('div', { class: 't-row' }, button('① 8개 반 글 엑셀로 받기', guard(async () => {
       const books = [];
       for (let c = 1; c <= CLASSES; c++) { const got = await load(c), list = rows(c, got); books.push({ name: `${c}반`, widths: WIDE, rows: [HEAD, ...list] }); }
@@ -279,5 +307,8 @@ async function clearYear(fb, course) {
   fail.forEach((s) => { changes[`pins/${course.id}/fail/${s.key}`] = null; });
   signin.forEach((s) => { changes[`pins/${course.id}/signin/${s.key}`] = null; });
   for (const k of ['pinset', 'open', 'guess']) changes[`pins/${course.id}/${k}`] = null;
+  // 작년에 빠진 번호와 이 컴퓨터에 적어 둔 이름도 비워요. 마지막 번호는 남겨요.
+  for (let c = 1; c <= CLASSES; c++) changes[`${course.id}/roster/${c}/out`] = null;
   await fb.db.update(fb.at('/'), changes);
+  for (let c = 1; c <= CLASSES; c++) keepNames(course, c, '');
 }

@@ -5,6 +5,7 @@
 //   모둠 자료  handoutInk/{배부}/{모둠}/{쪽}
 import { el, decode, drawStroke, follow, lessonInfo } from './engine.js';
 import { cells, desk, fillCell, untilText } from './sheets.js';
+import { rosterOf, watchRoster } from './roster.js';
 
 export const kindOf = (slide) => (slide.classList.contains('r-board') ? 'board' : slide.dataset.type || 'normal');
 export const since = (at, offset = 0) => { const t = Math.max(0, Math.floor((Date.now() + offset - (at || Date.now())) / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -279,7 +280,7 @@ export async function grid(view, ctx, { fb, roomOf }) {
   const box = el('div', { class: 'r-grid' }), note = el('p', { class: 'r-empty' }), top = el('div', { class: 'r-gridtop' }), area = el('div', { class: 'r-cells' });
   box.append(top, note, area); view.root.append(box);
   const push = (changes) => fb.db.update(at(''), changes).catch((e) => { console.error(e); note.textContent = '저장하지 못했어요.'; });
-  let session = null, size = 30, sets = {}, papers = {}, where = {}, chosen = '';
+  let session = null, roster = rosterOf(null), sets = {}, papers = {}, where = {}, chosen = '';
   const tiles = new Map(), leaves = {}, pages = {};
   const link = links(fb, at, () => draw());
   // 무엇을 모아 볼지: { slide 또는 paper, set(편성), 칸 목록 }
@@ -287,7 +288,7 @@ export async function grid(view, ctx, { fb, roomOf }) {
     const team = (set, extra) => ({ set, list: Array.from({ length: sets[set]?.count || link.set?.count || 0 }, (_, i) => String(i + 1)), ...extra });
     if (past) {
       const [kind, a, b] = chosen.split('|');
-      if (kind === 's') return { slide: a, list: Array.from({ length: size }, (_, i) => String(i + 1)) };
+      if (kind === 's') return { slide: a, list: Array.from({ length: roster.count }, (_, i) => String(i + 1)) }; // 지난 글은 빠진 번호 것도 보여요
       if (kind === 'g') return team(b, { slide: a });
       if (kind === 'h') return team(papers[a].groupSet, { paper: a, assign: papers[a].assign });
       return null;
@@ -297,7 +298,7 @@ export async function grid(view, ctx, { fb, roomOf }) {
     if (session.handout) return link.paper ? team(session.groupSet, { paper: session.handout, assign: link.paper.assign }) : null;
     const slide = view.order.find((s) => s.dataset.id === session.slide), kind = slide && kindOf(slide);
     if (session.groupSet) return /^(sheet|board)$/.test(kind) ? team(session.groupSet, { slide: session.slide }) : null;
-    return kind === 'sheet' ? { slide: session.slide, list: Array.from({ length: size }, (_, i) => String(i + 1)) } : null;
+    return kind === 'sheet' ? { slide: session.slide, list: roster.nums.map(String) } : null;
   };
   const membersOf = (set, g) => Object.entries((sets[set] || link.set)?.of || {}).filter(([, v]) => String(v) === g).map(([n]) => Number(n)).sort((a, b) => a - b);
   function draw() {
@@ -341,7 +342,7 @@ export async function grid(view, ctx, { fb, roomOf }) {
       }
     }
   }
-  fb.db.onValue(fb.at(`${ctx.course.id}/roster/${cls}/count`), (s) => { size = s.val() || 30; draw(); });
+  watchRoster(fb, ctx.course, cls, (r) => { roster = r; draw(); });
   fb.db.onValue(at(`boards/${L}`), (s) => { view.setBoards(s.val()); draw(); });
   if (!past) {
     fb.db.onValue(at('session'), (s) => {

@@ -24,7 +24,7 @@ check('자료', '차시 주소를 바로 열어도 로그인이 덮고 있음', 
 await shot(a, 'login-lesson');
 
 // ---------- 첫 암호 ----------
-await panel.getByRole('button', { name: '2반', exact: true }).click(); await panel.getByLabel('인원수').selectOption('20');
+await panel.getByRole('button', { name: '2반', exact: true }).click(); check('명단', '따로 정하지 않은 반은 20명', await says(panel, '20명')); await db('sci1/roster/2/count', 'PUT', 20); await panel.evaluate(() => localStorage.setItem('resonance.sci1.names.2', '1 옛이름'));
 const { tv, code } = await startClass(2);
 await a.goto(HOME);
 const sid = async (p, v) => { await p.getByLabel('학번').fill(v); await p.getByRole('button', { name: '다음' }).click(); };
@@ -144,7 +144,7 @@ const tryPin = async (v) => { await w.getByLabel('암호', { exact: true }).fill
 for (let i = 1; i <= 4; i++) { await tryPin('8642'); await w.getByText(`${i}번 틀렸어요`).waitFor(); }
 await tryPin('8642'); check('잠금', '5번 틀리면 막힘', await says(w, '5번 틀려서 막혔어요. 10분 뒤에'));
 await tryPin('5937'); await sleep(500); check('잠금', '맞는 암호도 막힘', (await w.getByText('막혔어요').isVisible()) && (await w.locator('.r-login').isVisible()));
-await go('학생 암호'); await panel.getByText('암호 정함 2명 · 안 정함 18명').waitFor(); await shot(panel, 'pins');
+await go('명단·암호'); await panel.getByText('암호 정함 2명 · 안 정함 18명').waitFor(); await shot(panel, 'pins');
 const seat = panel.locator('.t-page .t-seat', { hasText: /^3/ }).first();
 check('암호 화면', '잠긴 번호와 안 정한 번호 표시', (await seat.innerText()).includes('잠김') && (await panel.locator('.t-page .t-seat.dup').count()) === 18);
 await seat.click(); check('암호 화면', '잠금 풀기 단추는 없고 초기화만', !(await panel.getByRole('button', { name: /잠금 풀기/ }).count()));
@@ -179,8 +179,9 @@ await go('활동지 글'); await panel.getByText('새 학년도 준비').click()
 check('새 학년도', '엑셀을 받기 전에는 비울 수 없음', await panel.getByRole('button', { name: '모두 비우기' }).isDisabled());
 const all = await grab('① 8개 반 글 엑셀로 받기'), ia = inside(all.f);
 check('새 학년도', '8개 반 글을 한 파일로 받음', (ia.match(/<worksheet/g) || []).length === 8 && ia.includes('46억'));
-await panel.getByRole('button', { name: '모두 비우기' }).click(); await panel.getByText("'비우기'라고 써 주세요").waitFor();
+await db('sci1/roster/2/out/20', 'PUT', true); await panel.getByRole('button', { name: '모두 비우기' }).click(); await panel.getByText("'비우기'라고 써 주세요").waitFor();
 await panel.getByLabel('확인 글자').fill('비우기'); await panel.getByRole('button', { name: '모두 비우기' }).click(); await panel.getByText('모두 비웠어요').waitFor();
+check('새 학년도', '작년에 빠진 번호와 이 컴퓨터의 이름도 비워짐', !(await db('sci1/roster/2/out')).data && !(await panel.evaluate(() => localStorage.getItem('resonance.sci1.names.2'))));
 const rest = (await db('')).data;
 check('새 학년도', '학생 글과 암호만 비워지고 진도는 남음', !rest.pins && !rest.sci1.classes['2'].sheets && !rest.sci1.classes['2'].pocket && !!rest.sci1.classes['2'].progress && rest.sci1.roster['2'].count === 20, Object.keys(rest).join());
 await finish();

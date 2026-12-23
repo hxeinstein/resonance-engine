@@ -39,8 +39,7 @@
   .t-lenstop { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 14px; }
   .t-lenstop .r-btn { min-height: 38px; }
   .t-hole { flex: 1; min-height: 0; }
-  .t-names { margin-top: 10px; } .t-names summary { cursor: pointer; font-weight: 600; }
-  .t-names textarea { width: 260px; padding: 8px; border: 1px solid var(--r-line); border-radius: 10px; font: 500 15px/1.5 var(--r-font); }
+  .t-roll textarea { display: block; width: 100%; max-width: 420px; padding: 8px; border: 1px solid var(--r-line); border-radius: 10px; font: 500 15px/1.5 var(--r-font); }
   .t-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
   .t-team { min-height: 74px; padding: 8px 10px; border: 2px solid var(--r-line); border-radius: 12px; background: #fff; }
   .t-team.t-drop { border-style: dashed; border-color: var(--r-main); cursor: pointer; }
@@ -121,8 +120,9 @@
 import { el, LOGO, connect, loadCourse, allLessons } from './engine.js';
 import { pinsView, worksView, stock } from './teacher-students.js';
 import { classTools } from './teacher-tools.js';
+import { SEATS, rosterOf, watchRoster } from './roster.js';
 
-const CLASSES = 8, SEATS = 30;
+const CLASSES = 8;
 const AWAY = 5000; // 다른 앱·탭으로 간 지 이만큼(ms) 지나면 빨간 표시
 // 장이나 차시가 바뀌면 끝나는 것들
 const SLIDE_BOUND = ['showCode', 'anim', 'view', 'step', 'open', 'spotlight', 'spotBy', 'spotPage', 'allWrite', 'mode'];
@@ -187,11 +187,10 @@ function panel(user) {
   const start = el('button', { class: 'r-btn r-primary', type: 'button', onclick: guard(begin) }, '수업 시작');
   const before = el('section', { hidden: true }, el('h2', {}, '차시'), lessonPick, last, el('div', { class: 't-row' }, start));
 
-  // 수업 공지는 대기 화면에, 인원수는 접속·미접속 번호에 써요.
+  // 수업 공지는 대기 화면에, 명단은 접속·미접속 번호와 모둠 나누기에 써요.
   const notice = el('textarea', { rows: '2', maxlength: '200', 'aria-label': '수업 공지', placeholder: '예: 교과서 14쪽을 펴 두세요', onchange: guard(async () => { if (session?.live) await fb.db.set(room(cls, 'session/notice'), notice.value.trim() || null); }) });
-  const sizePick = el('select', { 'aria-label': '인원수', onchange: guard(() => fb.db.set(fb.at(`${course.id}/roster/${cls}/count`), Number(sizePick.value))) },
-    ...Array.from({ length: SEATS }, (_, i) => el('option', { value: String(i + 1) }, `${i + 1}명`)));
-  const waiting = el('section', { hidden: true }, el('h2', {}, '대기 화면 공지'), notice, el('h2', { style: 'margin-top:14px' }, '우리 반 인원수'), sizePick);
+  const rollWord = el('p', { style: 'margin:0' });
+  const waiting = el('section', { hidden: true }, el('h2', {}, '대기 화면 공지'), notice, el('h2', { style: 'margin-top:14px' }, '우리 반 명단'), rollWord, el('div', { class: 't-row' }, el('button', { class: 'r-btn', type: 'button', onclick: () => go(1, cls) }, '명단 고치기')));
   const joint = el('button', { class: 't-switch', type: 'button', role: 'switch', onclick: guard(() => fb.db.set(room(cls, 'session/together'), session.together === false ? null : false)) }, el('span', {}, '함께보기'), el('b', {}));
   const jointNote = el('p', { class: 't-hint' });
   const zoomJoint = el('button', { class: 't-switch', type: 'button', role: 'switch', style: 'margin-top:10px', onclick: guard(() => fb.db.set(room(cls, 'session/zoomTogether'), session.zoomTogether ? null : true)) }, el('span', {}, '확대 같이 보기'), el('b', {}));
@@ -221,7 +220,7 @@ function panel(user) {
   const students = el('section', { class: 't-students', hidden: true }), left = el('div', { class: 't-left' });
 
   // 집중 표시: 학생이 나간 시각만 받고, 5초가 지났는지·몇 번인지는 이 창에서 세요.
-  let list = {}, offset = 0, size = SEATS, focus = new Map(), focusCode = null;
+  let list = {}, offset = 0, roster = rosterOf(null), focus = new Map(), focusCode = null;
   fb.db.onValue(fb.at('.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
   function drawSeats() {
     if (!session?.live) return;
@@ -237,7 +236,7 @@ function panel(user) {
       if (red && !f.since) { f.since = gone; f.times++; }
       if (red) f.last = now;
       if (!red && f.since) { f.spent += f.last - f.since; f.since = 0; }
-      seat.hidden = i >= size && !n; // 우리 반 인원수까지만 보여요
+      seat.hidden = !roster.nums.includes(i + 1) && !n; // 우리 반 명단에 있는 번호만 보여요
       if (n) { focus.set(i, f); on++; }
       if (red) out++;
       const total = Math.round((f.spent + (red ? now - f.since : 0)) / 1000);
@@ -258,19 +257,19 @@ function panel(user) {
   const screen = el('div', { class: 't-screen' }, el('span', {}, '반을 고르고 수업을 시작하면 여기에 발표 화면과 같은 화면이 보여요.'));
   // 위쪽 단추로 세 화면을 오가요. 수업 화면은 숨기기만 해서 수업이 끊기지 않아요.
   left.append(screen, students);
-  const tools = classTools({ fb, course, base, room, guard, left, screen, seatBox, seatFold: opener, seats, say: (t) => { msg.textContent = t; }, now: () => ({ cls, session, size, list, offset }) });
+  const tools = classTools({ fb, course, base, room, guard, left, screen, seatBox, seatFold: opener, seats, say: (t) => { msg.textContent = t; }, now: () => ({ cls, session, nums: roster.nums, list, offset }) });
   students.append(tools.row, seatBox, ...tools.boxes);
   const main = el('main', { class: 't-main' }, left, el('div', { class: 't-side' }, el('section', {}, el('h2', {}, '반'), classes, msg), during, before, waiting));
   const holder = el('div', { hidden: true });
   let other = null;
-  const go = (i) => {
-    const c = other?.cls() || cls || 1;
+  const go = (i, want) => {
+    const c = want || other?.cls() || cls || 1;
     other?.stop(); other = null;
     [...nav.children].forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
     main.hidden = i > 0; holder.hidden = !i;
-    if (i) { other = i === 1 ? pinsView(fb, course, c) : worksView(fb, course, base, c); holder.replaceChildren(other.node); } else holder.replaceChildren();
+    if (i) { other = i === 1 ? pinsView(fb, course, c) : worksView(fb, course, base, c); holder.replaceChildren(other.node); } else { holder.replaceChildren(); tools.drawNames(); }
   };
-  const nav = el('nav', { class: 't-nav', 'aria-label': '조작판 화면' }, ...['수업', '학생 암호', '활동지 글'].map((name, i) => el('button', { type: 'button', 'aria-pressed': String(!i), onclick: () => go(i) }, name)));
+  const nav = el('nav', { class: 't-nav', 'aria-label': '조작판 화면' }, ...['수업', '명단·암호', '활동지 글'].map((name, i) => el('button', { type: 'button', 'aria-pressed': String(!i), onclick: () => go(i) }, name)));
   app.replaceChildren(
     el('header', { class: 't-top' }, brand(), nav, el('div', { class: 't-user' }, el('span', {}, user.email || '교사'), el('a', { class: 'r-btn', href: base.href }, '학생 첫 화면'), el('button', { class: 'r-btn', type: 'button', onclick: () => { localStorage.removeItem('resonance.teacher'); fb.auth.signOut(fb.au); } }, '로그아웃'))),
     main, holder);
@@ -291,7 +290,7 @@ function panel(user) {
         list = s.val() || {};
         drawSeats();
       }),
-      fb.db.onValue(fb.at(`${course.id}/roster/${c}/count`), (s) => { size = s.val() || SEATS; sizePick.value = String(size); drawSeats(); tools.draw(); }),
+      watchRoster(fb, course, c, (r) => { roster = r; rollWord.textContent = `${r.nums.length}명${r.out.length ? ` (빠진 번호 ${r.out.join(', ')})` : ''}`; drawSeats(); tools.draw(); }),
     ];
     tools.choose(c);
   }

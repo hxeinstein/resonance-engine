@@ -1,6 +1,7 @@
 // 교사 조작판의 수업 중 도구: 학생(권한·발표·따라 보기), 모둠, 자료, 수업 도구. 단추를 누를 때만 펼쳐져요.
 import { el, allLessons } from './engine.js';
 import { endGroups, since } from './work.js';
+import { readNames, parseNames } from './roster.js';
 import { youtubeId, clockText, clockDone, ring } from './extras.js';
 
 const MAX = 3; // 쓰기 권한을 한 번에 받을 수 있는 학생 수
@@ -24,7 +25,7 @@ export function shuffle(list) {
 }
 const plain = (of) => Object.fromEntries(Object.entries(of || {}).filter(([, v]) => v != null)); // 번호만 있는 가지는 배열로 올 수 있어요
 
-// now(): { cls, session, size, list(접속), offset }. seats: 학생 칸 단추 30개
+// now(): { cls, session, nums(명단에 있는 번호), list(접속), offset }. seats: 학생 칸 단추 30개
 // screen: 발표 화면 미리보기 자리. 모아 보기와 따라 보기는 이 자리를 덮어서 크게 보여요.
 export function classTools({ fb, course, base, room, now, say, guard, left, screen, seatBox, seatFold, seats }) {
   const push = (changes) => fb.db.update(room(now().cls), changes);
@@ -65,12 +66,10 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
   const act = el('div', { class: 't-act', hidden: true }, who, allow, stage, follow);
   const every = btn('전체 발표시키기', guard(() => push({ 'session/allWrite': now().session.allWrite === now().session.slide ? null : now().session.slide })));
   const gather = btn('모아 보기', () => look('all'));
-  const names = el('textarea', { rows: '4', 'aria-label': '이름표', placeholder: '1 김하나\n2 이두리', oninput: () => { try { localStorage.setItem(nameKey(), names.value); } catch { /* 저장이 막힌 브라우저 */ } drawNames(); } });
-  const nameKey = () => `resonance.${course.id}.names.${now().cls}`;
-  seatBox.append(el('div', { class: 't-row t-short' }, every, gather, act),
-    el('details', { class: 't-names' }, el('summary', {}, '이름표 (이 컴퓨터에만 저장)'), el('p', { class: 't-hint' }, '한 줄에 번호와 이름을 쓰면 학생 칸에 같이 보여요. 인터넷에는 올라가지 않아요.'), names));
+  seatBox.append(el('div', { class: 't-row t-short' }, every, gather, act));
+  // 이름은 '명단·암호' 화면에서 이 컴퓨터에만 적어 둔 것이에요.
   function drawNames() {
-    const map = Object.fromEntries(names.value.split('\n').map((l) => /^\s*(\d+)[\s.,]+(.+)$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2].trim()]));
+    const map = now().cls ? parseNames(readNames(course, now().cls), now().cls) : {};
     seats.forEach((s, i) => { s.nick.textContent = map[i + 1] || ''; s.nick.hidden = !map[i + 1]; });
   }
   seats.forEach((s, i) => { s.addEventListener('click', () => { picked = picked === i + 1 ? null : i + 1; draw(); }); });
@@ -118,7 +117,8 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
   let draft = null, held = null;
   const memo = { file: {}, same: true };
   const active = () => now().session?.groupSet || null;
-  const make = (method, count) => ({ method, count, of: method === 'free' ? {} : split(method === 'random' ? shuffle(numbers(now().size)) : numbers(now().size), count), from: null });
+  const make = (method, count) => { const { nums } = now(); return { method, count, of: method === 'free' ? {} : split(method === 'random' ? shuffle(nums) : nums, count), from: null, roll: nums.join() }; };
+  const inRoll = (of) => Object.fromEntries(Object.entries(plain(of)).filter(([n]) => now().nums.includes(Number(n)))); // 지난 편성에서 빠진 번호는 빼고 보여요
   const move = (n, g) => guard(async () => {
     held = null;
     if (active()) await push({ [`groupSets/${active()}/of/${n}`]: g }); else { if (g) draft.of[n] = g; else delete draft.of[n]; draft.from = null; draw(); }
@@ -135,11 +135,11 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
       z.addEventListener('drop', (e) => { e.preventDefault(); const n = Number(e.dataTransfer.getData('text/plain')); if (n) move(n, g)(); });
       return z;
     };
-    const pool = numbers(now().size).filter((n) => !of[n]);
+    const pool = now().nums.filter((n) => !of[n]);
     return el('div', { class: 't-teams' }, ...(pool.length ? [zone(null, '안 정한 번호', pool)] : []), ...numbers(count).map((g) => zone(g, `${g}모둠`, Object.keys(of).filter((n) => of[n] === g).map(Number))));
   };
   const startTeams = guard(async () => {
-    const pool = numbers(now().size).filter((n) => !draft.of[n]);
+    const pool = now().nums.filter((n) => !draft.of[n]);
     if (pool.length) { say(`아직 모둠이 없는 번호가 있어요: ${pool.join(', ')}`); return; }
     const id = draft.from || newId('m');
     await push({
@@ -153,16 +153,17 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
   const elapsed = el('span', { class: 't-time' }), teamTop = groupBox;
   let drawnTeams = '';
   function drawTeams() {
-    const { session, size, offset } = now(), id = active(), set = id && sets[id];
+    const { session, nums, offset } = now(), size = Math.max(1, nums.length), id = active(), set = id && sets[id];
+    if (!id && draft && draft.roll !== nums.join()) draft = draft.from ? { ...draft, of: inRoll(draft.of), roll: nums.join() } : make(draft.method, Math.min(draft.count, size)); // 명단이 바뀌면 다시 나눠요
     if (!id && !draft) draft = make('order', Math.min(4, size));
     if (!id && draft.count > size) draft = make(draft.method, size);
     elapsed.textContent = id ? since(session.groupAt, offset) : '';
-    const key = JSON.stringify([id, set, draft, held, size, session.names, session.handout, session.mode, memo, Object.keys(sets), ending > 0, looking]);
+    const key = JSON.stringify([id, set, draft, held, nums, session.names, session.handout, session.mode, memo, Object.keys(sets), ending > 0, looking]);
     if (key === drawnTeams || teamTop.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     drawnTeams = key;
     if (id && !set) return;
     if (id) {
-      const of = plain(set.of), files = course.handouts || [];
+      const of = inRoll(set.of), files = course.handouts || [];
       const end = btn(ending ? '정말 끝낼까요?' : '모둠 종료', guard(async () => {
         if (!ending) { ending = setTimeout(() => { ending = 0; draw(); }, 3000); draw(); return; }
         clearTimeout(ending); ending = 0;
@@ -183,7 +184,7 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
     teamTop.replaceChildren(
       el('div', { class: 't-tools' }, btn('−', () => step(-1)), count, btn('+', () => step(1)),
         ...[['random', '랜덤'], ['order', '번호순'], ['free', '직접']].map(([m, name]) => { const b = btn(name, () => { draft = make(m, draft.count); draw(); }); pressed(b, draft.method === m); return b; }),
-        past.length ? el('select', { 'aria-label': '지난 편성 다시 쓰기', onchange: (e) => { const v = sets[e.target.value]; if (!v) return; draft = { method: v.method, count: v.count, of: plain(v.of), from: e.target.value }; draw(); } },
+        past.length ? el('select', { 'aria-label': '지난 편성 다시 쓰기', onchange: (e) => { const v = sets[e.target.value]; if (!v) return; draft = { method: v.method, count: v.count, of: inRoll(v.of), from: e.target.value, roll: now().nums.join() }; draw(); } },
           el('option', { value: '' }, '지난 편성 다시 쓰기'), ...past.map(([k, v]) => { const o = el('option', { value: k }, `${dayTime(v.made)} · ${v.count}모둠 · ${{ random: '랜덤', order: '번호순', free: '직접' }[v.method]}`); o.selected = draft.from === k; return o; })) : null),
       teams(draft.of, draft.count),
       el('p', { class: 't-hint' }, '번호를 끌어다 놓거나, 번호를 누른 뒤 옮길 모둠을 누르세요. 접속하지 않은 학생도 미리 정해져요.'),
@@ -275,7 +276,7 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
     drawTools();
   }
   return {
-    row, boxes: [groupBox, extraBox, toolBox], draw,
+    row, boxes: [groupBox, extraBox, toolBox], draw, drawNames,
     choose(c) {
       stops.forEach((s) => s()); stopExtras?.(); stopExtras = null; shownLesson = null;
       perms = {}; sets = {}; draft = null; held = null; picked = null; looking = null; drawnTeams = drawnExtras = '';
@@ -283,7 +284,6 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
         fb.db.onValue(room(c, 'permissions'), (s) => { perms = plain(s.val()); draw(); }),
         fb.db.onValue(room(c, 'groupSets'), (s) => { sets = s.val() || {}; draw(); }),
       ];
-      try { names.value = localStorage.getItem(nameKey()) || ''; } catch { names.value = ''; }
       drawNames();
     },
     // 새 창에서 여는 자료를 보는 동안에는 나간 것으로 세지 않아요.

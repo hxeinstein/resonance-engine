@@ -6,8 +6,9 @@
 - `account.js`: 학생 로그인(학번 + 암호)과 자동 로그아웃
 - `sheets.js`: 활동지 자동 저장, 나의 통통 과학 주머니
 - `work.js`: 판(내 활동지·모둠 판·모둠 자료·발표)을 누가 보고 쓰는지, 따라 보기, 모아 보기
+- `roster.js`: 우리 반 명단(번호는 DB, 이름은 교사 컴퓨터에만)
 - `extras.js`: 타이머·초시계·집중벨, 화면 안 카드(유튜브·웹앱·다른 차시·배부 자료), 영상 장
-- `teacher.html`: 교사 조작판. `teacher-tools.js`는 수업 중 도구(권한·발표·모둠·자료·수업 도구), `teacher-students.js`는 학생 암호·활동지 글 화면, `xlsx.js`는 엑셀 파일 만들기
+- `teacher.html`: 교사 조작판. `teacher-tools.js`는 수업 중 도구(권한·발표·모둠·자료·수업 도구), `teacher-students.js`는 명단·암호와 활동지 글 화면, `xlsx.js`는 엑셀 파일 만들기
 - `firebase-config.js`: 실시간 DB 연결 정보(공개해도 되는 값)
 - `logo.svg`: HI-Science 대표 로고
 - `fonts/`: 기본 글꼴 Pretendard(SIL OFL 1.1)
@@ -68,7 +69,7 @@
 - `sheets/차시/슬라이드/번호/`: `strokes`, `texts`, `blanks/칸 이름`. 학생은 수업 중에 자기 번호에만 쓰고, 수업이 끝나도 지우지 않아요.
 - `pocket/차시`: `{until?, slides: {슬라이드: {title, after}}}`. 수업한 차시의 활동지 목록과 마감 시각이에요. 교사만 써요.
 - `session.last`, `session.ended`: 끝난 수업의 코드와 시각. 끝난 뒤 1분 동안 쓰던 글을 저장할 수 있게 규칙이 봐요.
-- 인원수는 `과목/roster/반/count`예요.
+- 명단은 `과목/roster/반`이에요. `count`(마지막 번호. 없으면 20)와 `out/번호`(전출 등으로 빠진 번호)만 저장해요. 빠진 번호는 로그인할 수 없고 모둠에도 안 들어가지만, 써 둔 글은 남아요. 이름은 `roster.js`가 교사 브라우저의 `localStorage`에만 둬요.
 - 판은 모두 같은 모양이에요: `strokes`, `texts`, `blanks`, `marks/strokes·texts`(선생님이 덧쓴 것).
   - 내 활동지 `sheets/차시/슬라이드/번호`, 모둠 판 `groupInk/차시/슬라이드/편성/모둠`, 나눠 준 자료 `handoutInk/배부/모둠/쪽`
 - `session.spotlight`: 발표하는 번호(`"12"`)나 모둠(`"g3"`). `spotBy`는 모둠에서 혼자 발표하는 번호, `spotPage`는 발표하는 자료 쪽이에요. 발표하는 동안만 다른 학생이 그 판을 읽을 수 있어요.
@@ -89,6 +90,7 @@
 ## 자동 시험
 
 - `node pins.mjs`: 로그인·활동지 보안 규칙(화면 없이 60가지), `node students.mjs`: 학생 로그인부터 주머니·마감·엑셀까지. 준비는 아래와 같아요.
+- `node roster.mjs`: 명단 붙여 넣기, 전출 번호 빼기, 명단에 맞춘 모둠.
 - `node work.mjs`: 활동지 펜·발표·쓰기 권한·따라 보기, `node group.mjs`: 모둠과 자료 나눠 주기, `node extras.mjs`: 자료 카드·수업 도구. 서로 함께 돌려도 돼요.
 - `node crowd.mjs`: 31명 접속, `node slow.mjs`: CPU 6배 느린 태블릿. 시간을 재니까 하나씩만 돌려요.
 - 실제 사이트에서 바깥 사람이 막히는지는 `node live-rules.mjs`로 봐요.

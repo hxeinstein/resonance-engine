@@ -23,7 +23,7 @@ await shot(panel, 'fold-closed');
 await fold.click();
 check('학생 칸', '누르면 번호별로 보임', (await grid.isVisible()) && (await panel.locator('.t-seat.on').innerText()).startsWith('2') && (await fold.getAttribute('aria-expanded')) === 'true');
 const box = await grid.boundingBox(), size = panel.viewportSize();
-check('학생 칸', '펼치면 30칸이 스크롤 없이 보임', box.y + box.height <= size.height, `아래 끝 ${Math.round(box.y + box.height)} / ${size.height}`);
+check('학생 칸', '펼치면 모든 칸이 스크롤 없이 보임', box.y + box.height <= size.height, `아래 끝 ${Math.round(box.y + box.height)} / ${size.height}`);
 await shot(panel, 'fold-open');
 await fold.click();
 check('학생 칸', '다시 누르면 접히고 미리보기가 커짐', !(await grid.isVisible()) && (await panel.locator('.t-screen').boundingBox()).width === wide);

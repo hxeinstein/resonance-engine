@@ -16,7 +16,7 @@ const status = (p) => p.locator('.r-status').innerText();
 
 // ---------- 대기 화면 ----------
 await panel.getByRole('button', { name: '4반', exact: true }).click();
-await panel.getByLabel('인원수').selectOption('5');
+await db('sci1/roster/4/count', 'PUT', 5);
 await panel.getByLabel('수업 공지').fill('교과서 14쪽을 펴 두세요');
 const { tv, code } = await startClass(4);
 const kids = await Promise.all([1, 2].map(async (n) => { const p = await (await context()).newPage(); await join(p, code, n); return p; }));
@@ -27,7 +27,7 @@ check('대기', '접속·미접속 번호', wait.includes('접속 2명 · 미접
 const kidWait = await kids[0].locator('.r-cover').innerText();
 check('대기', '학생 대기 화면에는 코드·번호 없이 제목과 공지만', kidWait.includes('교과서 14쪽') && !kidWait.includes(code) && !(await kids[0].locator('.r-present').count()) && (await status(kids[0])) === '수업 기다리는 중');
 await shot(tv, 'wait-tv'); await shot(kids[0], 'wait-student'); await panel.setViewportSize({ width: 1600, height: 900 }); await shot(panel, 'panel-new');
-await panel.getByLabel('수업 공지').fill('필통을 준비하세요'); await panel.getByLabel('인원수').focus();
+await panel.getByLabel('수업 공지').fill('필통을 준비하세요'); await panel.getByRole('button', { name: '명단 고치기' }).focus();
 check('대기', '공지를 고치면 바로 바뀜', await until(async () => (await tv.locator('.r-notice').innerText()) === '필통을 준비하세요'));
 await tv.getByRole('button', { name: '수업 화면 보기' }).click();
 check('대기', '수업 화면을 열면 학생도 함께 열리고 TV에 학생 정보가 없음', await until(async () => !(await kids[0].locator('.r-cover').count())) && !(await tv.locator('.r-present').count()));
