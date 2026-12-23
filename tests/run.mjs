@@ -14,6 +14,7 @@ for (let i = 0; i < 4; i++) { const c = await context(); contexts.push(c); stude
 await Promise.all(students.slice(0, 3).map((p, i) => join(p, code, i + 1)));
 check('기능', '코드와 번호로 학생 3명 입장', true, '1·2·3번');
 await join(students[3], code, 3); // 같은 번호 두 번째 기기
+await panel.locator('.t-fold').click(); // 학생 칸은 접혀 있어요
 await panel.locator('.t-seat.dup').waitFor();
 check('기능', '같은 번호 두 기기를 조작판에 표시', (await panel.locator('.t-seat.dup').innerText()).includes('중복 2대'), '3번 칸 "중복 2대"');
 await panel.screenshot({ path: path.join(HERE, 'shots/panel.png') });

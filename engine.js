@@ -24,7 +24,8 @@ export function el(tag, props = {}, ...kids) {
   return node;
 }
 
-export const LOGO = '<svg viewBox="0 0 52 34" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 17c5-18 10-18 15.3 0s10.2 18 15.3 0 10.2-18 15.3 0"/><path d="M3 17c5-8 10-8 15.3 0s10.2 8 15.3 0 10.2-8 15.3 0" opacity=".4"/></svg>';
+// 로고에 이름이 들어 있어서 옆 제목에는 'HI-Science'를 다시 적지 않아요.
+export const LOGO = `<img class="r-logo" src="${new URL('logo.svg', import.meta.url)}" width="492" height="154" alt="HI-Science">`;
 const icon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICON = {
   prev: icon('<path d="M15 5l-7 7 7 7"/>'),
@@ -1055,6 +1056,21 @@ async function presenter(view, ctx) {
   view.listeners.push(paint);
   paint();
   bar.row.append(sep(), addBoard, dropBoard);
+
+  // ----- 도구 막대 숨기기: 조작판과 발표 화면이 따로 기억해요. 숨겨도 키보드와 고른 펜은 그대로 돼요 -----
+  const memo = `resonance.bar.${inPanel ? 'panel' : 'tv'}`;
+  const showBar = el('button', { class: 'r-chip r-showbar', type: 'button', hidden: true, onclick: () => fold(false) }, '도구 보이기');
+  const hideBar = el('button', { type: 'button', 'aria-label': '도구 막대 숨기기', title: '도구 막대 숨기기', onclick: () => fold(true),
+    html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7l6 6 6-6M5 19h14"/></svg>' });
+  const fold = (off) => {
+    if (off) bar.closeList();
+    bar.hidden = off; showBar.hidden = !off;
+    try { if (off) localStorage.setItem(memo, '1'); else localStorage.removeItem(memo); } catch { /* 저장이 막힌 브라우저 */ }
+  };
+  bar.row.append(sep(), hideBar);
+  bar.classList.add('r-many');
+  bar.after(showBar);
+  try { if (localStorage.getItem(memo)) fold(true); } catch { /* 저장이 막힌 브라우저 */ }
 }
 
 // 두 번 눌러야 되는 버튼(3초 안에 다시 누르기)
@@ -1298,7 +1314,7 @@ async function home(box) {
   const [course, acc] = await Promise.all([loadCourse(base), import('./account.js')]);
   const why = location.hash.slice(1);
   if (why) history.replaceState(null, '', location.pathname);
-  const top = (...kids) => el('header', { class: 'r-top' }, el('div', { class: 'r-brand' }, el('span', { html: LOGO }), el('h1', {}, course.title)), el('div', { class: 'r-me' }, ...kids));
+  const top = (...kids) => el('header', { class: 'r-top' }, el('div', { class: 'r-brand' }, el('span', { html: LOGO }), el('h1', {}, course.title.replace(/^HI-Science\s*·\s*/, ''))), el('div', { class: 'r-me' }, ...kids));
   const toClass = (session) => { location.href = lessonUrl(base, session.lesson, '?live=student'); };
   const student = acc.me(course), teacher = !student && await acc.isTeacher(course);
   if (!student && !teacher) {

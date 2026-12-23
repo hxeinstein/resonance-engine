@@ -80,7 +80,7 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
 .r-edit .r-note[contenteditable] { outline: 3px solid var(--r-main); }
 
 .r-bar {
-  --b: clamp(44px, calc(76px * var(--r-s)), 76px);
+  --b: clamp(44px, calc(var(--b0, 76px) * var(--r-s)), var(--b0, 76px));
   position: absolute; left: 50%; bottom: max(6px, calc(16px * var(--r-s)));
   transform: translateX(-50%);
   width: max-content; max-width: calc(100vw - 12px); padding: 4px;
@@ -88,6 +88,7 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
   border: var(--r-bd); border-radius: 14px;
   user-select: none; -webkit-user-select: none;
 }
+.r-many { --b0: 68px; } /* 도구가 많은 교사 화면도 한 줄에 들어가게 */
 .r-row1, .r-row2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
 .r-row2 { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--r-line); }
 .r-bar button, .r-bar a {
@@ -102,7 +103,7 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
 .r-bar button.r-sure { background: #b42318; color: #fff; }
 .r-bar svg { width: 55%; height: 55%; min-width: 22px; flex: none; }
 /* 조작판 안의 작은 화면(마우스)에서는 버튼을 줄여 한 줄에 넣어요. */
-@media (max-width: 900px) and (pointer: fine) { .r-bar { --b: 38px; } .r-bar button, .r-bar a { padding: 0 6px; } }
+@media (max-width: 900px) and (pointer: fine) { .r-bar { --b: 35px; } .r-bar button, .r-bar a { padding: 0 6px; } }
 .r-count { min-width: 4.2em; text-align: center; font: 600 clamp(15px, calc(26px * var(--r-s)), 26px)/1 var(--r-font); font-variant-numeric: tabular-nums; }
 .r-rate { min-width: 3em; text-align: center; font: 600 clamp(14px, calc(22px * var(--r-s)), 22px)/1 var(--r-font); font-variant-numeric: tabular-nums; }
 .r-sep { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--r-line); }
@@ -123,6 +124,7 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
   font: 600 clamp(12px, calc(20px * var(--r-s)), 20px)/1.2 var(--r-font); font-variant-numeric: tabular-nums;
 }
 button.r-chip { cursor: pointer; }
+.r-showbar { top: auto; bottom: 6px; min-height: 36px; padding: 3px 14px; }
 .r-status:not(:empty)::before { content: " · "; }
 .r-corner { position: absolute; right: 6px; top: 4px; display: flex; gap: 6px; }
 .r-corner .r-chip { position: static; }
@@ -175,7 +177,8 @@ button.r-chip { cursor: pointer; }
 .r-page { margin: 0; min-height: 100vh; background: radial-gradient(rgba(255, 255, 255, .55) 1.5px, transparent 1.6px) 0 0 / 22px 22px, var(--r-paper); color: var(--r-ink); font: 400 17px/1.55 var(--r-font); word-break: keep-all; }
 .r-home { max-width: 920px; margin: 0 auto; padding: 28px 16px 64px; }
 .r-brand { display: flex; align-items: center; gap: 12px; }
-.r-brand svg { width: 52px; height: 34px; color: var(--r-main); flex: none; }
+.r-brand span { flex: none; }
+.r-logo { display: block; width: auto; height: 42px; }
 .r-brand h1 { margin: 0; font-family: var(--r-title); font-weight: 400; font-size: 32px; line-height: 1.2; }
 .r-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; background: var(--r-card); border: var(--r-bd); border-radius: 14px; box-shadow: var(--r-shadow); }
 .r-top .r-btn { min-height: 60px; padding: 0 30px; font-size: 21px; }

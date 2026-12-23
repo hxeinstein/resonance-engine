@@ -7,6 +7,7 @@
 - `sheets.js`: 활동지 자동 저장, 나의 통통 과학 주머니
 - `teacher.html`: 교사 조작판. `teacher-students.js`는 그 안의 학생 암호·활동지 글 화면, `xlsx.js`는 엑셀 파일 만들기
 - `firebase-config.js`: 실시간 DB 연결 정보(공개해도 되는 값)
+- `logo.svg`: HI-Science 대표 로고
 - `fonts/`: 기본 글꼴 Pretendard(SIL OFL 1.1)
 - `database.rules.json`: 보안 규칙. 직접 고치지 않고 `tools/make-rules.mjs`를 고친 뒤 `node tools/make-rules.mjs`로 만들어요. 만든 뒤 Firebase 콘솔의 Realtime Database → 규칙에도 똑같이 붙여 넣어요.
 
@@ -67,6 +68,6 @@
 - 실제 사이트에서 바깥 사람이 막히는지는 `node live-rules.mjs`로 봐요.
 
 
-`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 켜고 `node run.mjs`(1단계), `node class.mjs`(대기 화면·함께보기·여백·펜 도구·판서 장), `node focus.mjs`(집중 표시·움직이는 자료), `node zoom.mjs`(확대)와 `node strip.mjs`(슬라이드 목록. 둘 다 옆 폴더 `resonance-sci1`의 진짜 차시로 해요)를 하나씩 실행해요. 크롬이 설치돼 있어야 해요.
+`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 켜고 `node run.mjs`(1단계), `node class.mjs`(대기 화면·함께보기·여백·펜 도구·판서 장), `node focus.mjs`(집중 표시·움직이는 자료), `node fold.mjs`(도구 막대 숨기기·학생 칸 접기), `node zoom.mjs`(확대)와 `node strip.mjs`(슬라이드 목록. 둘 다 옆 폴더 `resonance-sci1`의 진짜 차시로 해요)를 하나씩 실행해요. 크롬이 설치돼 있어야 해요.
 
 `node first-screen.mjs`는 차시 첫 화면이 뜨는 시간만 재요(에뮬레이터 필요 없음). PC가 바쁘면 값이 크게 흔들려서, `node first-cost.mjs`로 실제 계산 시간도 함께 봐요. 확대·옮기기 속도는 `node zoom-speed.mjs`로 재요. 앞의 세 시험은 `lesson-small.html`(4장)로 해요.

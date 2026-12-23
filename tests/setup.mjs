@@ -9,7 +9,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
 const SITE = 'https://hxeinstein.github.io';
 const AUTH = 'http://127.0.0.1:9099', DB = 'http://127.0.0.1:9000', NS = `demo-resonance-${process.pid}`;
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const results = [], born = Date.now();
 const check = (group, name, ok, detail = '') => { results.push({ group, name, ok, detail }); console.log(`${ok ? '통과' : '실패'} | ${group} | ${name} | ${detail} [${((Date.now() - born) / 1000).toFixed(0)}초]`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

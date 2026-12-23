@@ -8,17 +8,22 @@
 <style>
   .t-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; background: var(--r-card); border-bottom: var(--r-bd); }
   .t-top .r-brand h1 { font-size: 24px; }
-  .t-top .r-brand svg { width: 40px; height: 26px; }
+  .t-top .r-logo { height: 34px; }
   .t-user { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .t-user .r-btn { min-height: 40px; padding: 0 12px; font-size: 15px; }
   .t-login { width: min(460px, calc(100vw - 32px)); margin: 12vh auto; padding: 28px 20px; text-align: center; background: var(--r-card); border: var(--r-bd); border-radius: 14px; box-shadow: var(--r-shadow); }
   .t-login .r-brand { justify-content: center; }
   .t-main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; padding: 16px; align-items: start; }
   .t-screen { aspect-ratio: 16 / 9; background: #0c1322; border: var(--r-bd); border-radius: 14px; box-shadow: var(--r-shadow); overflow: hidden; display: grid; place-items: center; color: #c8d1e2; }
-  /* 30칸이 스크롤 없이 함께 보이도록 미리보기 높이를 맞춰요. */
-  .t-left .t-screen { width: 100%; max-width: max(420px, calc((100vh - 390px) * 16 / 9)); margin: 0 auto; }
+  /* 학생 칸을 펼치면 30칸이 스크롤 없이 함께 보이도록 미리보기를 줄여요. */
+  .t-left .t-screen { width: 100%; max-width: max(420px, calc((100vh - 200px) * 16 / 9)); margin: 0 auto; }
+  .t-left.t-open .t-screen { max-width: max(420px, calc((100vh - 390px) * 16 / 9)); }
   .t-students { margin-top: 18px; padding: 12px 14px; background: var(--r-card); border: var(--r-bd); border-radius: 14px; box-shadow: var(--r-shadow); }
-  .t-students h2 { margin: 0 0 8px; font: 400 19px/1.3 var(--r-title); }
+  .t-students h2 { margin: 0; }
+  .t-fold { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 400 19px/1.3 var(--r-title); text-align: left; cursor: pointer; }
+  .t-fold small { font: 600 15px/1 var(--r-font); color: var(--r-main); }
+  .t-seats { margin-top: 8px; }
+  .t-out { color: #b42318; }
   .t-screen > * { grid-area: 1 / 1; }
   .t-screen iframe { width: 100%; height: 100%; border: 0; }
   .t-side { padding: 16px; background: var(--r-card); border: var(--r-bd); border-radius: 14px; box-shadow: var(--r-shadow); }
@@ -89,7 +94,7 @@ const app = document.getElementById('app');
 // 과목 주소: teacher.html?course=resonance-sci1 (같은 사이트의 폴더 이름만 받아요)
 const folder = new URLSearchParams(location.search).get('course') || 'resonance-sci1';
 const base = new URL(`/${folder.replace(/[^\w-]/g, '')}/`, location.origin);
-const brand = () => el('div', { class: 'r-brand' }, el('span', { html: LOGO }), el('h1', {}, 'HI-Science 교사 조작판'));
+const brand = () => el('div', { class: 'r-brand' }, el('span', { html: LOGO }), el('h1', {}, '교사 조작판'));
 
 const fb = await connect('teacher').catch(() => null);
 const course = await loadCourse(base).catch(() => null);
@@ -169,10 +174,18 @@ function panel(user) {
     el('button', { class: 'r-btn', type: 'button', onclick: guard(() => fb.db.set(room(cls, 'session/showCode'), session.showCode ? null : true)) }, '코드 크게'),
     el('button', { class: 'r-btn', type: 'button', onclick: () => openTv() }, '발표 화면 열기'), end));
 
-  const tally = el('h2', {}, '학생');
+  // 학생 칸은 누를 때만 보여요. 접어도 접속한 수와 나간 수는 보여요.
+  const tally = el('span', {}, '학생'), foldWord = el('small', {}, '펼치기');
+  const opener = el('button', { class: 't-fold', type: 'button', 'aria-expanded': 'false', onclick: () => {
+    seatBox.hidden = !seatBox.hidden;
+    opener.setAttribute('aria-expanded', String(!seatBox.hidden));
+    foldWord.textContent = seatBox.hidden ? '펼치기' : '접기';
+    left.classList.toggle('t-open', !seatBox.hidden);
+  } }, tally, foldWord);
   const seats = Array.from({ length: SEATS }, (_, i) => el('div', { class: 't-seat' }, String(i + 1), el('small', {}, '\u00a0'), el('small', {}, '\u00a0')));
-  const students = el('section', { class: 't-students', hidden: true }, tally, el('div', { class: 't-grid' }, ...seats),
+  const seatBox = el('div', { class: 't-seats', hidden: true }, el('div', { class: 't-grid' }, ...seats),
     el('p', { class: 't-hint' }, '✓ 보는 중 · ! 5초 넘게 나감 · – 끊김. 나간 횟수와 시간은 저장하지 않고 이 창에만 보여요.'));
+  const students = el('section', { class: 't-students', hidden: true }, el('h2', {}, opener), seatBox);
 
   // 집중 표시: 학생이 나간 시각만 받고, 5초가 지났는지·몇 번인지는 이 창에서 세요.
   let list = {}, offset = 0, focus = new Map(), focusCode = null;
@@ -203,13 +216,15 @@ function panel(user) {
     });
     const text = `학생 ${on}명 접속${out ? ` · 나감 ${out}명` : ''}`;
     if (tally.textContent !== text) tally.textContent = text;
+    tally.classList.toggle('t-out', out > 0);
   }
   clearInterval(panel.timer);
   panel.timer = setInterval(drawSeats, 1000);
 
   const screen = el('div', { class: 't-screen' }, el('span', {}, '반을 고르고 수업을 시작하면 여기에 발표 화면과 같은 화면이 보여요.'));
   // 위쪽 단추로 세 화면을 오가요. 수업 화면은 숨기기만 해서 수업이 끊기지 않아요.
-  const main = el('main', { class: 't-main' }, el('div', { class: 't-left' }, screen, students), el('div', { class: 't-side' }, el('section', {}, el('h2', {}, '반'), classes, msg), during, before, waiting));
+  const left = el('div', { class: 't-left' }, screen, students);
+  const main = el('main', { class: 't-main' }, left, el('div', { class: 't-side' }, el('section', {}, el('h2', {}, '반'), classes, msg), during, before, waiting));
   const holder = el('div', { hidden: true });
   let other = null;
   const go = (i) => {
