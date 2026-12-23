@@ -2,7 +2,7 @@
 // 같은 조건을 여러 곳에 써서, 손으로 고치지 않고 여기서 한 번만 적어요. 만든 뒤 Firebase 콘솔에 붙여 넣어요.
 import { writeFile } from 'node:fs/promises';
 
-const TEACHER = "auth != null && auth.uid === 'xrRUEfb3iQWxIaiYZsrIW84ga7w1'";
+const TEACHER = "auth != null && auth.uid === 'Vj660OPFiGhvcnhnbHYvnYkGWIi2'";
 const no = { '.validate': false };
 const text = (max) => ({ '.validate': `newData.isString() && newData.val().length <= ${max}` });
 const number = (min, max) => ({ '.validate': `newData.isNumber() && newData.val() >= ${min} && newData.val() <= ${max}` });
