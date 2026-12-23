@@ -23,116 +23,139 @@ const lock = (n, on) => {
 };
 export const untilText = (t) => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
-// ---------- 학생이 쓰는 활동지 ----------
-// live면 수업 중(모든 활동지), 아니면 수업한 차시의 data-after 활동지만 마감 전까지 쓸 수 있어요.
-export function sheetPad(view, ctx, G, { live = false } = {}) {
-  const { fb, who } = G, at = (p) => fb.at(`${ctx.course.id}/classes/${who.cls}/${p}`);
-  const list = [];
-  for (const slide of view.pages) for (const node of cells(slide)) list.push({ node, slide, id: node.dataset.blank, saved: '', dirty: false, timer: 0, since: 0, loaded: false, failed: false });
-  if (!list.length) return;
-  const badge = el('div', { class: 'r-save', role: 'status', hidden: true });
-  view.root.append(badge);
-  let pocket = live ? {} : null, online = true, offset = 0;
-  fb.db.onValue(fb.at('.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
+export const fillCell = show;
 
-  const state = (slide) => {
-    if (live) return 'write';
-    const p = pocket?.slides?.[slide.dataset.id];
-    if (!pocket) return 'wait';
-    if (!p) return 'untaught';
-    if (!p.after) return 'class';
-    return pocket.until && pocket.until <= Date.now() + offset ? 'closed' : 'write';
-  };
+// ---------- 판에 쓴 것 이어 받기와 글칸 자동 저장 ----------
+// board(장): 지금 그 장에 보이는 판 { path, write(내가 쓸 수 있는지), word(못 쓰는 까닭) } 또는 null.
+// 판이 바뀌면(발표, 모둠) update()를 불러요. 쓰던 글은 원래 자리에 저장하고 새 판으로 바꿔 보여요.
+// saving: 저장 상태를 화면에 보여 줄지(학생 화면만). saves: 로그아웃 전에 저장할 일 목록
+export function desk(view, { fb, at, board, saves = [], saving = false }) {
+  const list = [], open = new Map(); // 장 → { path, stops }
+  for (const slide of view.pages) for (const node of cells(slide)) list.push({ node, slide, id: node.dataset.blank, first: read(node), saved: '', dirty: false, timer: 0, since: 0, loaded: false, failed: false });
+  const badge = el('div', { class: 'r-save', role: 'status', hidden: true });
+  if (saving) view.root.append(badge);
+  let online = true;
+
   const paint = () => {
-    const mine = list.filter((c) => c.slide === view.slide);
-    badge.hidden = !mine.length;
-    if (!mine.length) return;
-    const s = state(view.slide);
-    const word = s === 'wait' || mine.some((c) => !c.loaded) ? ['', '불러오는 중…']
+    if (!saving) return;
+    const mine = list.filter((c) => c.slide === view.slide), b = view.slide && board(view.slide);
+    badge.hidden = !mine.length || !b || (!b.write && !b.word);
+    if (badge.hidden) return;
+    const word = mine.some((c) => !c.loaded) ? ['', '불러오는 중…']
       : list.some((c) => c.failed) ? ['bad', '저장하지 못했어요. 다시 써 보거나 선생님께 말씀드려요']
         : list.some((c) => c.dirty) ? (online ? ['', '저장 중…'] : ['bad', '인터넷이 끊겼어요. 이어지면 저장해요'])
-          : s === 'closed' ? ['', '보기만 · 마감됐어요'] : s === 'class' ? ['', '보기만 · 수업 중에만 써요'] : s === 'untaught' ? ['', '수업한 뒤에 쓸 수 있어요']
-            : mine.some((c) => c.saved) ? ['good', '✓ 저장됨'] : ['', '칸을 눌러 쓰면 저절로 저장돼요'];
+          : !b.write ? ['', b.word] : mine.some((c) => c.saved) ? ['good', '✓ 저장됨'] : ['', '칸을 눌러 쓰면 저절로 저장돼요'];
     badge.className = `r-save ${word[0]}`;
     if (badge.textContent !== word[1]) badge.textContent = word[1];
   };
-  const arm = () => { for (const c of list) { const on = c.loaded && state(c.slide) === 'write'; if (c.on !== on) { c.on = on; lock(c.node, !on); } } paint(); };
+  const arm = () => { for (const c of list) { const on = c.loaded && !!board(c.slide)?.write; if (c.on !== on) { c.on = on; lock(c.node, !on); } } paint(); };
 
   const save = async (c) => {
     clearTimeout(c.timer); c.timer = 0; c.since = 0;
     if (!c.dirty) return;
-    const value = c.value;
+    const { value, path } = c;
     try {
-      await fb.db.set(at(`sheets/${ctx.lesson}/${c.slide.dataset.id}/${who.num}/blanks/${c.id}`), value.trim() ? value : null);
+      await fb.db.set(at(`${path}/blanks/${c.id}`), value.trim() ? value : null);
+      if (c.path !== path) return;
       c.failed = false;
       if (c.value === value) c.dirty = false;
-    } catch (e) { console.error(e); c.failed = true; }
+    } catch (e) { console.error(e); if (c.path === path) c.failed = true; }
     paint();
   };
   const flush = () => Promise.all(list.filter((c) => c.dirty).map(save));
-  G.saves.push(flush);
+  saves.push(flush);
 
   const typed = (c, value = read(c.node)) => {
+    if (!c.on) return;
     c.value = value;
     if (c.value.length > LONG) { c.value = c.value.slice(0, LONG); view.toast(`한 칸에는 ${LONG}자까지 쓸 수 있어요.`); }
     c.dirty = true; c.failed = false;
-    // 쓰다가 1초 멈추면 저장하고, 계속 쓰고 있어도 5초에 한 번은 저장해요.
+    // 쓰다가 1초 멈추면 저장하고, 계속 쓰고 있어도 5초에 한 번은 저장해요. 모두가 보고 있으면 더 자주 보내요.
     c.since ||= Date.now();
     clearTimeout(c.timer);
-    c.timer = setTimeout(() => save(c), tick(c.node) ? 0 : Math.min(1000, Math.max(0, c.since + 5000 - Date.now())));
+    const [rest, most] = board(c.slide)?.quick ? [300, 1000] : [1000, 5000];
+    c.timer = setTimeout(() => save(c), tick(c.node) ? 0 : Math.min(rest, Math.max(0, c.since + most - Date.now())));
     paint();
   };
   for (const c of list) {
     lock(c.node, true);
     // 라디오 단추는 하나를 고르면 같은 묶음의 다른 단추가 꺼져서, 묶음을 모두 저장해요.
     c.node.addEventListener('input', () => { for (const x of c.node.type === 'radio' && c.node.name ? list.filter((o) => o.node.name === c.node.name) : [c]) typed(x); });
-    c.node.addEventListener('blur', () => { if (c.dirty) save(c); else show(c.node, c.saved); });
+    c.node.addEventListener('blur', () => { if (c.dirty) save(c); else if (c.loaded) show(c.node, c.saved); });
     if (!c.node.getAttribute('aria-label')) c.node.setAttribute('aria-label', c.node.dataset.label || '쓰는 칸');
   }
 
   // 글자가 작게 보이는 화면(휴대폰)에서는 칸을 누르면 큰 창에서 써요. 저장하는 길은 똑같아요.
   const big = (c) => {
-    const area = el('textarea', { maxlength: String(LONG), 'aria-label': '크게 쓰기' }), note = el('span', {});
+    const area = el('textarea', { maxlength: String(LONG), 'aria-label': '크게 쓰기' }), note = el('span', {}), path = c.path;
     area.value = c.dirty ? c.value : c.saved;
-    area.addEventListener('input', () => { show(c.node, area.value); typed(c, area.value); });
+    area.addEventListener('input', () => { if (c.path !== path) return; show(c.node, area.value); typed(c, area.value); });
     const box = el('dialog', { class: 'r-write' }, el('p', {}, c.node.dataset.label || c.slide.querySelector('h1, h2, h3')?.textContent.trim() || '활동지'), area,
       el('div', { class: 'r-actions' }, note, el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => box.close() }, '다 썼어요')));
-    const timer = setInterval(() => { note.textContent = badge.textContent; if (!c.on) box.close(); }, 300);
-    box.addEventListener('close', () => { clearInterval(timer); save(c); box.remove(); });
+    const timer = setInterval(() => { note.textContent = badge.textContent; if (!c.on || c.path !== path) box.close(); }, 300);
+    box.addEventListener('close', () => { clearInterval(timer); if (c.path === path) save(c); box.remove(); });
     document.body.append(box); box.showModal(); area.focus(); area.setSelectionRange(area.value.length, area.value.length);
   };
-  const small = (c) => !tick(c.node) && c.node.tagName !== 'SELECT' && view.scale * parseFloat(getComputedStyle(c.node).fontSize) < 15;
-  view.root.addEventListener('pointerdown', (e) => { const c = list.find((x) => x.node === e.target); if (c?.on && small(c)) e.preventDefault(); });
-  view.root.addEventListener('mousedown', (e) => { const c = list.find((x) => x.node === e.target); if (c?.on && small(c)) e.preventDefault(); }); // 작은 칸에 자판이 먼저 뜨지 않게
-  view.root.addEventListener('click', (e) => { const c = list.find((x) => x.node === e.target); if (c?.on && small(c)) big(c); });
+  if (saving && list.length) {
+    const small = (c) => !tick(c.node) && c.node.tagName !== 'SELECT' && view.scale * parseFloat(getComputedStyle(c.node).fontSize) < 15;
+    const hit = (e) => { const c = list.find((x) => x.node === e.target); return c?.on && small(c) ? c : null; };
+    for (const type of ['pointerdown', 'mousedown']) view.root.addEventListener(type, (e) => { if (hit(e)) e.preventDefault(); }); // 작은 칸에 자판이 먼저 뜨지 않게
+    view.root.addEventListener('click', (e) => { const c = hit(e); if (c) big(c); });
+  }
 
-  // 한 번 연 활동지는 계속 이어 받아서, 다른 기기에서 쓴 글도 바로 보여요.
-  const watched = new Set();
-  const watch = () => {
-    const slide = view.slide, mine = list.filter((c) => c.slide === slide);
-    paint();
-    if (!mine.length || watched.has(slide)) return;
-    watched.add(slide);
-    fb.db.onValue(at(`sheets/${ctx.lesson}/${slide.dataset.id}/${who.num}/blanks`), (s) => {
+  // ----- 장마다 판 하나를 이어 받아요. 한 번 연 판은 자리가 바뀌기 전까지 계속 받아요 -----
+  const leave = (slide) => {
+    const e = open.get(slide);
+    open.delete(slide);
+    for (const stop of e.stops) stop();
+    view.dropAll(slide.dataset.id, `${e.path}/`);
+    for (const c of list) {
+      if (c.slide !== slide) continue;
+      if (document.activeElement === c.node) c.node.blur();
+      if (c.dirty) save(c);
+      Object.assign(c, { path: null, dirty: false, failed: false, loaded: false, saved: '' });
+      show(c.node, c.first);
+    }
+  };
+  const enter = (slide, { path }) => {
+    const e = { path, stops: [] }, id = slide.dataset.id, mine = list.filter((c) => c.slide === slide);
+    open.set(slide, e);
+    const lost = () => { if (open.get(slide) === e) { leave(slide); arm(); } };
+    for (const kind of ['strokes', 'marks/strokes']) {
+      const ref = at(`${path}/${kind}`);
+      e.stops.push(fb.db.onChildAdded(ref, (s) => view.add(id, `${path}/${kind}/${s.key}`, s.val()), lost), fb.db.onChildRemoved(ref, (s) => view.drop(id, `${path}/${kind}/${s.key}`)));
+    }
+    for (const kind of ['texts', 'marks/texts']) {
+      const ref = at(`${path}/${kind}`), put = (s) => view.note(id, `${path}/${kind}/${s.key}`, s.val());
+      e.stops.push(fb.db.onChildAdded(ref, put, lost), fb.db.onChildChanged(ref, put), fb.db.onChildRemoved(ref, (s) => view.note(id, `${path}/${kind}/${s.key}`, null)));
+    }
+    if (!mine.length) return;
+    for (const c of mine) c.path = path;
+    e.stops.push(fb.db.onValue(at(`${path}/blanks`), (s) => {
       const v = s.val() || {};
       for (const c of mine) {
-        const had = c.loaded;
+        const had = c.loaded, before = c.saved;
         c.saved = v[c.id] || ''; c.loaded = true;
-        if (!c.dirty && document.activeElement !== c.node && (had || c.saved)) show(c.node, c.saved);
+        // 지금 쓰고 있는 칸은 그대로 두고, 모둠원이 같은 칸을 고쳤을 때만 바꿔요.
+        if (!c.dirty && (document.activeElement !== c.node || (had && c.saved !== before && c.saved !== read(c.node).trim())) && (had || c.saved)) show(c.node, c.saved);
       }
       arm();
-    }, () => { watched.delete(slide); });
+    }, lost));
   };
-  view.listeners.push(watch, () => { flush(); });
-  if (!live) {
-    fb.db.onValue(at(`pocket/${ctx.lesson}`), (s) => { pocket = s.val() || {}; arm(); }, () => { pocket = {}; arm(); });
-    setInterval(arm, 3000); // 마감 시각이 지나면 보기만으로 바꿔요
-  }
+  const update = () => {
+    for (const [slide, e] of [...open]) if (board(slide)?.path !== e.path) leave(slide);
+    const b = view.slide && board(view.slide);
+    if (b && !open.has(view.slide)) enter(view.slide, b);
+    arm();
+  };
+  view.listeners.push(() => { flush(); });
   fb.db.onValue(fb.at('.info/connected'), (s) => { online = !!s.val(); if (online) for (const c of list) if (c.failed) save(c); paint(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
-  addEventListener('pagehide', flush);
-  addEventListener('beforeunload', (e) => { if (list.some((c) => c.dirty && !c.failed)) { flush(); if (!online) e.preventDefault(); } });
-  watch();
+  if (saving) {
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+    addEventListener('pagehide', flush);
+    addEventListener('beforeunload', (e) => { if (list.some((c) => c.dirty && !c.failed)) { flush(); if (!online) e.preventDefault(); } });
+  }
+  return { update, flush };
 }
 
 // ---------- 나의 통통 과학 주머니 ----------
@@ -168,7 +191,7 @@ export function lessonSheets(base, id) {
         title: (s.querySelector('h1, h2, h3')?.textContent || '활동지').replace(/\s+/g, ' ').trim().slice(0, 200),
         after: s.dataset.after === 'true',
         cells: cells(s).map((n, i) => ({ id: n.dataset.blank, tick: tick(n), label: n.dataset.label || n.getAttribute('aria-label') || `${i + 1}번째 칸${n.dataset.hint ? ` (${n.dataset.hint})` : ''}` })),
-      })).filter((s) => s.cells.length);
+      }));
     })().catch((e) => { read1.delete(id); throw e; }));
   }
   return read1.get(id);

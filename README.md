@@ -5,7 +5,9 @@
 - `engine.js`, `engine.css`: 슬라이드 보기, 넘기기, 필기, 화면 동기화
 - `account.js`: 학생 로그인(학번 + 암호)과 자동 로그아웃
 - `sheets.js`: 활동지 자동 저장, 나의 통통 과학 주머니
-- `teacher.html`: 교사 조작판. `teacher-students.js`는 그 안의 학생 암호·활동지 글 화면, `xlsx.js`는 엑셀 파일 만들기
+- `work.js`: 판(내 활동지·모둠 판·모둠 자료·발표)을 누가 보고 쓰는지, 따라 보기, 모아 보기
+- `extras.js`: 타이머·초시계·집중벨, 화면 안 카드(유튜브·웹앱·다른 차시·배부 자료), 영상 장
+- `teacher.html`: 교사 조작판. `teacher-tools.js`는 수업 중 도구(권한·발표·모둠·자료·수업 도구), `teacher-students.js`는 학생 암호·활동지 글 화면, `xlsx.js`는 엑셀 파일 만들기
 - `firebase-config.js`: 실시간 DB 연결 정보(공개해도 되는 값)
 - `logo.svg`: HI-Science 대표 로고
 - `fonts/`: 기본 글꼴 Pretendard(SIL OFL 1.1)
@@ -38,20 +40,42 @@
 - 활동지(`sheet`)에서 글을 쓸 빈칸은 `data-blank="s04-why"`처럼 슬라이드 id로 시작하는 이름을 붙여요(영문·숫자·`-`·`_`). 글칸은 `contenteditable`이나 `textarea`, 체크는 `<input type="checkbox">`로 만들면 엔진이 저절로 저장해요. 학생이 쓰기 시작한 뒤에는 이름을 바꾸지 않아요.
   - `data-label="그 칸의 질문"`을 적으면 교사 화면과 엑셀에 질문으로 나와요.
   - 수업이 끝난 뒤에도 쓸 활동지는 `section`에 `data-after="true"`를 적어요.
+- 활동지에는 빈칸이 없어도 돼요. 수업 중에는 모든 학생에게 펜과 글상자가 나오고, 학생마다 따로 저장돼요.
+- 유튜브 영상 장은 `<section class="slide" data-type="video" data-youtube="영상 주소" data-id="s05"></section>`만 적으면 돼요. 함께보기 중에는 TV에서만 재생해요.
+- PDF 교재를 장으로 넣을 때는 `tools/pdf-pages.ps1`로 쪽마다 그림을 만들고, 한 쪽을 `section` 하나에 `img`로 넣어요. 쪽 번호를 누르고 숫자를 쓰면 바로 그 장으로 가요.
 - 배경색은 무대 맨 아래까지 칠하고, 내용만 아래 120px을 비워요.
 - 차시 파일을 올린 뒤 과목의 `course.json`에서 그 차시의 `ready`를 `true`로 바꾸면 목록에 열려요. `topic`은 대기 화면에 보이는 학습 주제예요.
+
+## 모둠에 나눠 줄 자료(`handouts`)
+
+과목 저장소의 `handouts/자료이름/` 폴더에 쪽마다 그림이나 HTML을 두고, `course.json`의 `handouts`에 한 줄씩 적어요. 적으면 조작판의 모둠·자료 칸에 나와요.
+
+```json
+{ "id": "rock", "title": "암석 자료", "pages": ["handouts/rock/1.jpg", "handouts/rock/2.jpg"] }
+```
+
+- PDF는 `powershell -ExecutionPolicy Bypass -File tools\pdf-pages.ps1 -Pdf 자료.pdf -Out ..\resonance-sci1\handouts\rock -Title "암석 자료"`로 바꿔요. `course.json`에 넣을 줄도 알려 줘요.
+- HTML 쪽은 `"size": [가로, 세로]`를 함께 적어요. `id`와 쪽 순서는 나눠 준 뒤에 바꾸지 않아요.
+- 첫 화면 QR은 `node tools/make-qr.mjs 주소 과목폴더/assets/qr.svg`로 만들어요. 있으면 TV 대기 화면에 보여요.
 
 ## 저장 구조(`과목/classes/반/` 아래)
 
 - `session`: 교사만 써요. `live, mode, code, lesson, slide, at` + `wait`(대기 화면), `notice`(공지), `showCode`(코드 크게), `together: false`(함께보기 끔), `step`(지금 단계), `open`(먼저 연 빈칸 "2,3"), `view: {z, x, y}`(배율과 무대 좌표로 나타낸 화면 가운데. TV는 늘 따라가요), `zoomTogether: true`(확대 같이 보기 켬. 없으면 학생은 각자 확대), `anim`(움직이는 자료)
 - `ink/차시/슬라이드/teacher/획`: `{pts, color, width, hi?, dash?}`. 가로 좌표는 여백까지 -800~2400이에요.
 - `ink/차시/슬라이드/texts/글상자`: `{x, y, text, size, color, by, memo?}`
+- `ink/차시/슬라이드/shared/획`: 쓰기 권한을 받은 학생이 쓴 것(`by`에 번호). `permissions/번호` = 권한을 준 슬라이드 id라서 다른 장에서는 저절로 끝나요. `session.allWrite`도 슬라이드 id예요.
 - `boards/차시/판서장id`: `{after: 앞 장 id, at}`. 판서 장의 필기는 `ink`에 같은 id로 남아요.
 - `sheets/차시/슬라이드/번호/`: `strokes`, `texts`, `blanks/칸 이름`. 학생은 수업 중에 자기 번호에만 쓰고, 수업이 끝나도 지우지 않아요.
 - `pocket/차시`: `{until?, slides: {슬라이드: {title, after}}}`. 수업한 차시의 활동지 목록과 마감 시각이에요. 교사만 써요.
 - `session.last`, `session.ended`: 끝난 수업의 코드와 시각. 끝난 뒤 1분 동안 쓰던 글을 저장할 수 있게 규칙이 봐요.
 - 인원수는 `과목/roster/반/count`예요.
-- 3단계에서 더할 것: `permissions`, `ink/…/shared`, `groupSets`, `groupInk`, `handouts`, `handoutInk`. 지금은 규칙에서 모두 막혀 있어요.
+- 판은 모두 같은 모양이에요: `strokes`, `texts`, `blanks`, `marks/strokes·texts`(선생님이 덧쓴 것).
+  - 내 활동지 `sheets/차시/슬라이드/번호`, 모둠 판 `groupInk/차시/슬라이드/편성/모둠`, 나눠 준 자료 `handoutInk/배부/모둠/쪽`
+- `session.spotlight`: 발표하는 번호(`"12"`)나 모둠(`"g3"`). `spotBy`는 모둠에서 혼자 발표하는 번호, `spotPage`는 발표하는 자료 쪽이에요. 발표하는 동안만 다른 학생이 그 판을 읽을 수 있어요.
+- `groupSets/편성`: `{method, count, of: {번호: 모둠}, lesson, made, used: {차시: {슬라이드: true}}}`. 지금 편성은 `session.groupSet`이에요.
+- `handouts/배부`: `{lesson, groupSet, assign: {모둠: 자료 id}, made}`, `handoutAt/배부/모둠/번호`: 보고 있는 쪽(수업이 끝나면 지워요).
+- `extras/차시/자료`: `{kind, url 또는 ref, title, at, link?}`. 띄운 것은 `session.card`, 자리와 크기는 `session.cardBox`예요.
+- `session.clock`, `session.bell`: 타이머·초시계·집중벨. `session.mode`: 지금 장의 종류(발표 화면이 적어요).
 
 ## 로그인(`pins/과목/`)
 
@@ -65,6 +89,8 @@
 ## 자동 시험
 
 - `node pins.mjs`: 로그인·활동지 보안 규칙(화면 없이 60가지), `node students.mjs`: 학생 로그인부터 주머니·마감·엑셀까지. 준비는 아래와 같아요.
+- `node work.mjs`: 활동지 펜·발표·쓰기 권한·따라 보기, `node group.mjs`: 모둠과 자료 나눠 주기, `node extras.mjs`: 자료 카드·수업 도구. 서로 함께 돌려도 돼요.
+- `node crowd.mjs`: 31명 접속, `node slow.mjs`: CPU 6배 느린 태블릿. 시간을 재니까 하나씩만 돌려요.
 - 실제 사이트에서 바깥 사람이 막히는지는 `node live-rules.mjs`로 봐요.
 
 

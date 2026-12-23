@@ -17,12 +17,45 @@
   .t-screen { aspect-ratio: 16 / 9; background: #0c1322; border: var(--r-bd); border-radius: 14px; box-shadow: var(--r-shadow); overflow: hidden; display: grid; place-items: center; color: #c8d1e2; }
   /* 학생 칸을 펼치면 30칸이 스크롤 없이 함께 보이도록 미리보기를 줄여요. */
   .t-left .t-screen { width: 100%; max-width: max(420px, calc((100vh - 200px) * 16 / 9)); margin: 0 auto; }
-  .t-left.t-open .t-screen { max-width: max(420px, calc((100vh - 390px) * 16 / 9)); }
+  .t-left.t-open .t-screen { max-width: max(420px, calc((100vh - 460px) * 16 / 9)); }
   .t-students { margin-top: 18px; padding: 12px 14px; background: var(--r-card); border: var(--r-bd); border-radius: 14px; box-shadow: var(--r-shadow); }
   .t-students h2 { margin: 0; }
   .t-fold { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 400 19px/1.3 var(--r-title); text-align: left; cursor: pointer; }
   .t-fold small { font: 600 15px/1 var(--r-font); color: var(--r-main); }
-  .t-seats { margin-top: 8px; }
+  .t-seats, .t-box { margin-top: 10px; }
+  .t-tabs { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+  .t-tabs .t-fold { flex: 1 1 200px; width: auto; }
+  .t-tab { min-height: 44px; padding: 0 16px; border: 2px solid var(--r-line); border-radius: 10px; background: #f6eee3; color: inherit; font: 700 16px/1 var(--r-font); cursor: pointer; }
+  .t-tab[aria-expanded="true"] { border-color: var(--r-ink); background: var(--r-key); }
+  .t-tab.t-hot::after { content: "●"; margin-left: 6px; color: #2f8a3a; font-size: 12px; }
+  .r-btn[aria-pressed="true"] { background: var(--r-key); }
+  .t-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-left: 14px; border-left: 3px solid var(--r-main); }
+  .t-act strong { font-size: 20px; }
+  .t-row.t-short .r-btn { flex: none; }
+  .t-act .r-btn, .t-short .r-btn, .t-box .r-btn { min-height: 44px; padding: 0 14px; font-size: 16px; }
+  .t-seat em { display: block; margin: 2px auto 0; width: max-content; padding: 1px 6px; border-radius: 6px; background: #b42318; color: #fff; font: 600 11px/1.3 var(--r-font); }
+  .t-seat i { display: block; overflow: hidden; font: 500 12px/1.2 var(--r-font); text-overflow: ellipsis; white-space: nowrap; }
+  .t-screen > .t-lens { z-index: 1; display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; background: var(--r-card); color: var(--r-ink); }
+  .t-lenstop { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 14px; }
+  .t-lenstop .r-btn { min-height: 38px; }
+  .t-hole { flex: 1; min-height: 0; }
+  .t-names { margin-top: 10px; } .t-names summary { cursor: pointer; font-weight: 600; }
+  .t-names textarea { width: 260px; padding: 8px; border: 1px solid var(--r-line); border-radius: 10px; font: 500 15px/1.5 var(--r-font); }
+  .t-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+  .t-team { min-height: 74px; padding: 8px 10px; border: 2px solid var(--r-line); border-radius: 12px; background: #fff; }
+  .t-team.t-drop { border-style: dashed; border-color: var(--r-main); cursor: pointer; }
+  .t-team > div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .t-chip { min-width: 40px; height: 36px; border: 1px solid var(--r-line); border-radius: 8px; background: var(--r-main-soft); color: inherit; font: 600 16px/1 var(--r-font); cursor: grab; }
+  .t-chip[aria-pressed="true"] { border: 2px solid var(--r-ink); background: var(--r-key); }
+  .t-count { min-width: 4em; text-align: center; font-weight: 700; }
+  .t-time { font-variant-numeric: tabular-nums; }
+  .t-give h3 { margin: 14px 0 0; font-size: 17px; }
+  .t-box select, .t-box input { min-height: 44px; padding: 0 10px; border: 1px solid var(--r-line); border-radius: 10px; background: #fff; color: inherit; font: 500 16px/1.2 var(--r-font); }
+  .t-box input[inputmode] { width: 4em; text-align: center; }
+  .t-box input[type="url"] { flex: 2 1 240px; } .t-box input[type="text"] { flex: 1 1 140px; }
+  .t-face { min-width: 3.4em; text-align: center; font-size: 34px; letter-spacing: 0; }
+  .t-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--r-line); }
+  .t-item > span { flex: 1 1 200px; min-width: 0; } .t-item small { display: block; overflow: hidden; color: var(--r-sub); text-overflow: ellipsis; white-space: nowrap; }
   .t-out { color: #b42318; }
   .t-screen > * { grid-area: 1 / 1; }
   .t-screen iframe { width: 100%; height: 100%; border: 0; }
@@ -87,9 +120,12 @@
 <script type="module">
 import { el, LOGO, connect, loadCourse, allLessons } from './engine.js';
 import { pinsView, worksView, stock } from './teacher-students.js';
+import { classTools } from './teacher-tools.js';
 
 const CLASSES = 8, SEATS = 30;
 const AWAY = 5000; // 다른 앱·탭으로 간 지 이만큼(ms) 지나면 빨간 표시
+// 장이나 차시가 바뀌면 끝나는 것들
+const SLIDE_BOUND = ['showCode', 'anim', 'view', 'step', 'open', 'spotlight', 'spotBy', 'spotPage', 'allWrite', 'mode'];
 const app = document.getElementById('app');
 // 과목 주소: teacher.html?course=resonance-sci1 (같은 사이트의 폴더 이름만 받아요)
 const folder = new URLSearchParams(location.search).get('course') || 'resonance-sci1';
@@ -142,7 +178,7 @@ function panel(user) {
 
   const lessonPick = el('select', { 'aria-label': '차시', onchange: guard(async () => {
     wanted = lessonPick.value;
-    if (session?.live) await fb.db.update(room(cls), { 'session/lesson': wanted, 'session/slide': progress[wanted]?.lastSlide ?? null, 'session/showCode': null, 'session/anim': null, 'session/view': null, 'session/step': null, 'session/open': null });
+    if (session?.live) await fb.db.update(room(cls), { 'session/lesson': wanted, 'session/slide': progress[wanted]?.lastSlide ?? null, permissions: null, ...Object.fromEntries(SLIDE_BOUND.concat('groupSet', 'groupAt', 'handout', 'allPage', 'card', 'cardBox').map((k) => [`session/${k}`, null])) });
     if (session?.live) await fill(cls, wanted);
   }) }, ...lessons.map((l) => el('option', { value: l.id }, `${l.id} ${l.title}`)));
   // 학생 주머니에 이 차시의 활동지를 넣어요. 차시 파일을 못 읽어도 수업은 그대로 진행해요.
@@ -176,19 +212,16 @@ function panel(user) {
 
   // 학생 칸은 누를 때만 보여요. 접어도 접속한 수와 나간 수는 보여요.
   const tally = el('span', {}, '학생'), foldWord = el('small', {}, '펼치기');
-  const opener = el('button', { class: 't-fold', type: 'button', 'aria-expanded': 'false', onclick: () => {
-    seatBox.hidden = !seatBox.hidden;
-    opener.setAttribute('aria-expanded', String(!seatBox.hidden));
-    foldWord.textContent = seatBox.hidden ? '펼치기' : '접기';
-    left.classList.toggle('t-open', !seatBox.hidden);
-  } }, tally, foldWord);
-  const seats = Array.from({ length: SEATS }, (_, i) => el('div', { class: 't-seat' }, String(i + 1), el('small', {}, '\u00a0'), el('small', {}, '\u00a0')));
+  const opener = el('button', { class: 't-fold', type: 'button', 'aria-expanded': 'false', }, tally, foldWord);
+  opener.fold = (shut) => { foldWord.textContent = shut ? '펼치기' : '접기'; };
+  // 칸을 누르면 그 학생에게 쓰기 권한을 주거나, 발표를 시키거나, 화면을 따라 볼 수 있어요.
+  const seats = Array.from({ length: SEATS }, (_, i) => { const mark = el('em', { hidden: true }), nick = el('i', { hidden: true }); return Object.assign(el('button', { class: 't-seat', type: 'button', 'aria-pressed': 'false' }, String(i + 1), el('small', {}, '\u00a0'), el('small', {}, '\u00a0'), nick, mark), { mark, nick }); });
   const seatBox = el('div', { class: 't-seats', hidden: true }, el('div', { class: 't-grid' }, ...seats),
-    el('p', { class: 't-hint' }, '✓ 보는 중 · ! 5초 넘게 나감 · – 끊김. 나간 횟수와 시간은 저장하지 않고 이 창에만 보여요.'));
-  const students = el('section', { class: 't-students', hidden: true }, el('h2', {}, opener), seatBox);
+    el('p', { class: 't-hint' }, '번호를 누르면 쓰기 권한·발표·따라 보기를 할 수 있어요. ✓ 보는 중 · ! 5초 넘게 나감 · – 끊김. 나간 횟수와 시간은 저장하지 않고 이 창에만 보여요.'));
+  const students = el('section', { class: 't-students', hidden: true }), left = el('div', { class: 't-left' });
 
   // 집중 표시: 학생이 나간 시각만 받고, 5초가 지났는지·몇 번인지는 이 창에서 세요.
-  let list = {}, offset = 0, focus = new Map(), focusCode = null;
+  let list = {}, offset = 0, size = SEATS, focus = new Map(), focusCode = null;
   fb.db.onValue(fb.at('.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
   function drawSeats() {
     if (!session?.live) return;
@@ -199,11 +232,12 @@ function panel(user) {
       const devices = Object.values(list[i + 1] || {}), n = devices.length;
       const f = focus.get(i) || { times: 0, spent: 0, since: 0 };
       // 같은 번호 기기가 여러 대면 모두 나갔을 때만 나간 것으로 봐요.
-      const left = n && devices.every((d) => d.away) ? Math.max(...devices.map((d) => d.away)) : 0;
-      const red = !!left && now - left >= AWAY;
-      if (red && !f.since) { f.since = left; f.times++; }
+      const gone = n && devices.every((d) => d.away) ? Math.max(...devices.map((d) => d.away)) : 0;
+      const red = !!gone && now - gone >= AWAY && !tools.linked();
+      if (red && !f.since) { f.since = gone; f.times++; }
       if (red) f.last = now;
       if (!red && f.since) { f.spent += f.last - f.since; f.since = 0; }
+      seat.hidden = i >= size && !n; // 우리 반 인원수까지만 보여요
       if (n) { focus.set(i, f); on++; }
       if (red) out++;
       const total = Math.round((f.spent + (red ? now - f.since : 0)) / 1000);
@@ -223,7 +257,9 @@ function panel(user) {
 
   const screen = el('div', { class: 't-screen' }, el('span', {}, '반을 고르고 수업을 시작하면 여기에 발표 화면과 같은 화면이 보여요.'));
   // 위쪽 단추로 세 화면을 오가요. 수업 화면은 숨기기만 해서 수업이 끊기지 않아요.
-  const left = el('div', { class: 't-left' }, screen, students);
+  left.append(screen, students);
+  const tools = classTools({ fb, course, base, room, guard, left, screen, seatBox, seatFold: opener, seats, say: (t) => { msg.textContent = t; }, now: () => ({ cls, session, size, list, offset }) });
+  students.append(tools.row, seatBox, ...tools.boxes);
   const main = el('main', { class: 't-main' }, left, el('div', { class: 't-side' }, el('section', {}, el('h2', {}, '반'), classes, msg), during, before, waiting));
   const holder = el('div', { hidden: true });
   let other = null;
@@ -255,8 +291,9 @@ function panel(user) {
         list = s.val() || {};
         drawSeats();
       }),
-      fb.db.onValue(fb.at(`${course.id}/roster/${c}/count`), (s) => { sizePick.value = String(s.val() || SEATS); }),
+      fb.db.onValue(fb.at(`${course.id}/roster/${c}/count`), (s) => { size = s.val() || SEATS; sizePick.value = String(size); drawSeats(); tools.draw(); }),
     ];
+    tools.choose(c);
   }
 
   function draw() {
@@ -269,7 +306,7 @@ function panel(user) {
     lessonPick.value = wanted || session?.lesson || lessons[0]?.id;
     const known = lessons.find((l) => l.id === session?.lesson);
     last.textContent = known ? `지난 수업: ${known.id} ${known.title}` : '아직 수업한 기록이 없어요.';
-    if (!live) { calm(); screen.querySelector('iframe')?.remove(); return; }
+    if (!live) { calm(); tools.draw(); screen.querySelector('iframe')?.remove(); return; }
     code.textContent = session.code;
     if (document.activeElement !== notice) notice.value = session.notice || '';
     joint.setAttribute('aria-checked', String(session.together !== false));
@@ -281,6 +318,7 @@ function panel(user) {
     zoomNote.textContent = session.zoomTogether ? '학생 화면이 선생님과 같은 곳을 같은 배율로 보여 줘요.' : '확대는 학생이 각자 해요. TV는 늘 선생님을 따라와요.';
     waitButton.textContent = session.wait ? '수업 화면 보기' : '대기 화면 띄우기';
     drawSeats();
+    tools.draw();
     if (!screen.querySelector('iframe')) screen.append(el('iframe', { title: '발표 화면과 같은 화면', src: screenUrl('&panel=1') }));
   }
 
@@ -322,8 +360,10 @@ function panel(user) {
     [`classes/${c}/session/code`]: null,
     [`classes/${c}/session/last`]: old, // 끝난 뒤 1분 동안 쓰던 글을 저장할 수 있게 규칙이 봐요
     [`classes/${c}/session/ended`]: fb.db.serverTimestamp(),
-    [`classes/${c}/session/showCode`]: null,
-    ...Object.fromEntries(['anim', 'view', 'step', 'open', 'wait', 'together', 'zoomTogether', 'notice'].map((k) => [`classes/${c}/session/${k}`, null])),
+    // 모둠과 배부 번호(groupSet, handout)는 남겨요. 끝난 뒤 1분 동안 모둠 판에 마저 저장할 때 규칙이 봐요.
+    ...Object.fromEntries([...SLIDE_BOUND, 'wait', 'together', 'zoomTogether', 'notice', 'clock', 'bell', 'card', 'cardBox', 'names', 'allPage', 'groupAt', 'groupLast', 'groupEnd'].map((k) => [`classes/${c}/session/${k}`, null])),
+    [`classes/${c}/permissions`]: null,
+    [`classes/${c}/handoutAt`]: null,
     [`classes/${c}/presence`]: null,
   });
 

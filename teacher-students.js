@@ -5,6 +5,7 @@ import { lessonSheets, forgetSheets, untilText } from './sheets.js';
 import { xlsx, download, tsv } from './xlsx.js';
 
 const SEATS = 30, CLASSES = 8, WAIT = 10 * 60e3;
+const TEXTS = '+text', PENS = '+pen', EXTRA = { [TEXTS]: '글상자에 쓴 글', [PENS]: '펜 필기' }; // 글칸 이름에는 +를 못 써서 겹치지 않아요
 const button = (text, onclick, kind = '') => el('button', { class: `r-btn ${kind}`, type: 'button', onclick }, text);
 // 되돌리기 어려운 일은 두 번 눌러야 해요.
 function sure(text, ask, act, kind = '') {
@@ -104,18 +105,51 @@ export function worksView(fb, course, base, first) {
 
   // 차시 파일에 적힌 활동지와 저장된 글을 맞춰요. 파일에서 빠지거나 이름이 바뀐 칸에 쓴 글도 버리지 않고 뒤에 붙여요.
   async function load(c) {
-    const [s, p, r] = await Promise.all([fb.db.get(room(c, 'sheets')), fb.db.get(room(c, 'pocket')), fb.db.get(fb.at(`${course.id}/roster/${c}/count`))]);
-    const d = {}, books = {};
+    const [s, p, r, gs, gi, hs, hi] = await Promise.all([fb.db.get(room(c, 'sheets')), fb.db.get(room(c, 'pocket')), fb.db.get(fb.at(`${course.id}/roster/${c}/count`)), ...['groupSets', 'groupInk', 'handouts', 'handoutInk'].map((k) => fb.db.get(room(c, k)))]);
+    const d = {}, books = {}, teams = {};
+    const note = (l, sl, n, b, v) => { (((d[l] ??= {})[sl] ??= {})[n] ??= {})[b] = v; };
+    // 펜으로 쓴 것은 획 수만, 글상자는 글을 한 칸에 모아요. 모둠에서는 그 번호가 쓴 것만 세요.
+    const hand = (box, by) => {
+      let pens = 0; const said = [];
+      box.child('strokes').forEach((x) => { if (!by || x.val().by === by) pens++; });
+      box.child('texts').forEach((x) => { const t = x.val(); if ((!by || t.by === by) && t.text?.trim()) said.push(t.text.trim()); });
+      return [pens ? `펜으로 씀 (${pens}획)` : '', said.join(' / ')];
+    };
+    const both = (l, sl, n, box, by) => { const [pens, said] = hand(box, by); if (said) note(l, sl, n, TEXTS, said); if (pens) note(l, sl, n, PENS, pens); };
+    const membersOf = (set, g) => { const list = []; gs.child(`${set}/of`).forEach((m) => { if (String(m.val()) === String(g)) list.push(m.key); }); return list; };
+    const when = (t) => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()}`; };
     // 번호만 있는 가지는 배열로 올 수 있어서, 하나씩 옮겨 담아요.
-    s.forEach((l) => { l.forEach((sl) => { sl.forEach((n) => { n.child('blanks').forEach((b) => { (((d[l.key] ??= {})[sl.key] ??= {})[n.key] ??= {})[b.key] = b.val(); }); }); }); });
+    s.forEach((l) => { l.forEach((sl) => { sl.forEach((n) => { n.child('blanks').forEach((b) => { note(l.key, sl.key, n.key, b.key, b.val()); }); both(l.key, sl.key, n.key, n); }); }); });
+    // 모둠 판: 글칸은 함께 쓴 것이라 모둠원 모두에게 넣어요.
+    gi.forEach((l) => { l.forEach((sl) => { sl.forEach((set) => { set.forEach((g) => {
+      const id = `${sl.key}~${set.key}`, made = gs.child(`${set.key}/made`).val();
+      (teams[l.key] ??= {})[id] = { of: sl.key, made, name: `모둠 판 ${when(made)}` };
+      for (const n of membersOf(set.key, g.key)) { g.child('blanks').forEach((b) => { note(l.key, id, n, b.key, b.val()); }); both(l.key, id, n, g, n); }
+    }); }); }); });
+    hi.forEach((paper) => {
+      const h = hs.child(paper.key).val();
+      if (!h) return;
+      paper.forEach((g) => { g.forEach((page) => { for (const n of membersOf(h.groupSet, g.key)) {
+        const file = (course.handouts || []).find((x) => x.id === h.assign?.[g.key]), id = `${paper.key}~${page.key}`;
+        (teams[h.lesson] ??= {})[id] = { made: h.made, name: `나눠 준 자료 ${when(h.made)} · ${page.key}쪽` };
+        both(h.lesson, id, n, page, n);
+        if (file && d[h.lesson]?.[id]?.[n]) for (const k of [TEXTS, PENS]) if (d[h.lesson][id][n][k]) d[h.lesson][id][n][k] += ` [${file.title}]`;
+      } }); });
+    });
     const pk = p.val() || {};
     await Promise.all(ids(d, pk).map(async (id) => {
       let list = [];
       try { list = (await lessonSheets(base, id)).map((x) => ({ ...x, cells: [...x.cells] })); } catch (e) { console.warn(e); }
+      for (const [k, t] of Object.entries(teams[id] || {}).sort((a, b) => a[1].made - b[1].made)) {
+        if (!d[id]?.[k]) continue;
+        const from = list.find((x) => x.id === t.of);
+        list.push({ id: k, title: t.of ? `${from?.title || (/^b/.test(t.of) ? '빈 판서 장' : t.of)} (${t.name})` : t.name, after: false, cells: from ? from.cells.filter((x) => !EXTRA[x.id]).map((x) => ({ ...x })) : [] });
+      }
       for (const [sl, byNum] of Object.entries(d[id] || {})) {
         let page = list.find((x) => x.id === sl);
         if (!page) list.push(page = { id: sl, title: `${pk[id]?.slides?.[sl]?.title || sl} (지금 자료에는 없는 활동지)`, after: false, cells: [] });
-        for (const b of new Set(Object.values(byNum).flatMap(Object.keys))) if (!page.cells.some((x) => x.id === b)) page.cells.push({ id: b, label: `지금 자료에는 없는 칸 (${b})` });
+        for (const b of new Set(Object.values(byNum).flatMap(Object.keys))) if (!page.cells.some((x) => x.id === b)) page.cells.push({ id: b, label: EXTRA[b] || `지금 자료에는 없는 칸 (${b})` });
+        page.cells.sort((a, b) => (Object.keys(EXTRA).indexOf(a.id)) - (Object.keys(EXTRA).indexOf(b.id)));
       }
       books[id] = list;
     }));
@@ -164,7 +198,7 @@ export function worksView(fb, course, base, first) {
     const pick = el('select', { 'aria-label': '차시', onchange: () => { lesson = pick.value; draw(); } }, ...list.map((id) => el('option', { value: id }, titleOf(id))));
     pick.value = lesson;
     const lines = rows(cls, now(), { only: lesson });
-    return [el('div', { class: 't-tools' }, pick, button('복사', copy(lines)), button('엑셀 받기', save(lines, `${cls}반 ${titleOf(lesson)}`))), deadline(),
+    return [el('div', { class: 't-tools' }, pick, button('복사', copy(lines)), button('엑셀 받기', save(lines, `${cls}반 ${titleOf(lesson)}`)), el('a', { class: 'r-btn', target: '_blank', href: new URL(`lessons/${lesson}.html?live=grid&class=${cls}&past=1`, base).href }, '펜 필기·모둠 판 보기')), deadline(),
       ...(book[lesson] || []).map((page) => {
         const got = data[lesson]?.[page.id] || {}, yes = range().filter((n) => got[n]), no = range().filter((n) => !got[n]);
         return el('section', { class: 't-card' }, el('h2', {}, page.title, page.after ? el('span', { class: 't-tag' }, '수업 뒤에도') : null),
@@ -231,7 +265,15 @@ export function worksView(fb, course, base, first) {
 
 async function clearYear(fb, course) {
   const changes = {};
-  for (let c = 1; c <= CLASSES; c++) for (const k of ['sheets', 'pocket', 'members']) changes[`${course.id}/classes/${c}/${k}`] = null;
+  for (let c = 1; c <= CLASSES; c++) for (const k of ['sheets', 'pocket', 'members', 'permissions', 'groupSets', 'groupInk', 'handouts', 'handoutInk', 'handoutAt']) changes[`${course.id}/classes/${c}/${k}`] = null;
+  for (let c = 1; c <= CLASSES; c++) {
+    const ink = await fb.db.get(fb.at(`${course.id}/classes/${c}/ink`));
+    ink.forEach((l) => { l.forEach((s) => {
+      const root = `${course.id}/classes/${c}/ink/${l.key}/${s.key}`;
+      if (s.hasChild('shared')) changes[`${root}/shared`] = null;
+      s.child('texts').forEach((t) => { if ((t.val().by || 't') !== 't') changes[`${root}/texts/${t.key}`] = null; });
+    }); });
+  }
   const [set, fail, signin] = await Promise.all(['pinset', 'fail', 'signin'].map((k) => fb.db.get(fb.at(`pins/${course.id}/${k}`))));
   set.forEach((c) => { c.forEach((n) => { changes[`pins/${course.id}/secret/${sidOf(c.key, n.key)}`] = null; }); });
   fail.forEach((s) => { changes[`pins/${course.id}/fail/${s.key}`] = null; });

@@ -10,6 +10,10 @@ const ROOT = path.resolve(HERE, '../..');
 const SITE = 'https://hxeinstein.github.io';
 const AUTH = 'http://127.0.0.1:9099', DB = 'http://127.0.0.1:9000', NS = `demo-resonance-${process.pid}`;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const HANDOUTS = [
+  { id: 'test-a', title: '암석 자료', pages: ['handouts/test-a/a1.svg', 'handouts/test-a/a2.svg', 'handouts/test-a/a3.svg'] },
+  { id: 'test-b', title: '물 자료', pages: ['handouts/test-b/b1.html', 'handouts/test-b/a2.svg'], size: [800, 1130] },
+];
 const results = [], born = Date.now();
 const check = (group, name, ok, detail = '') => { results.push({ group, name, ok, detail }); console.log(`${ok ? '통과' : '실패'} | ${group} | ${name} | ${detail} [${((Date.now() - born) / 1000).toFixed(0)}초]`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -43,12 +47,13 @@ async function context(options = {}) {
     const p = decodeURIComponent(new URL(route.request().url()).pathname);
     if (p.endsWith('/firebase-config.js')) return route.fulfill({ contentType: TYPES['.js'], body: config });
     let file = path.join(ROOT, p.endsWith('/') ? `${p}index.html` : p);
+    if (p.includes('/handouts/test-')) file = path.join(HERE, 'handouts', p.split('/').pop()); // 시험용 배부 자료
     if (!existsSync(file) && p.endsWith('1-1-02.html')) file = path.join(HERE, 'lesson-small.html'); // 차시 바꾸기 시험용
     // 시험은 4장짜리 작은 차시로 해요. 진짜 차시로 할 때는 LESSON에 경로를 넣어요(zoom.mjs).
     if (p.endsWith('/lessons/1-1-01.html')) file = process.env.LESSON || path.join(HERE, 'lesson-small.html');
     if (!existsSync(file)) return route.fulfill({ status: 404, body: '' });
     let body = await readFile(file);
-    if (p.endsWith('/course.json')) body = String(body).replace('"18~21", "ready": false', '"18~21", "ready": true');
+    if (p.endsWith('/course.json')) body = String(body).replace('"18~21", "ready": false', '"18~21", "ready": true').replace('"handouts": []', `"handouts": ${JSON.stringify(HANDOUTS)}`);
     return route.fulfill({ contentType: `${TYPES[path.extname(file)] || 'application/octet-stream'}; charset=utf-8`, body });
   });
   c.setDefaultTimeout(12000);

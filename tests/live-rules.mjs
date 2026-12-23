@@ -20,6 +20,9 @@ const tries = [
   ['활동지 쓰기', 'PUT', 'sci1/classes/1/sheets/1-1-01/s04/1/blanks/s04-why', 'a'],
   ['암호 읽기', 'GET', 'pins/sci1/secret'], ['암호 하나 읽기', 'GET', 'pins/sci1/secret/1101'], ['넣어 본 값 읽기', 'GET', 'pins/sci1/guess'], ['일회용 번호 읽기', 'GET', 'pins/sci1/open'], ['로그인 목록 읽기', 'GET', 'pins/sci1/signin'],
   ['암호 정하기', 'PUT', 'pins/sci1/secret/1101', 'a'.repeat(64)], ['로그인한 척하기', 'PUT', `pins/sci1/signin/${me.localId}`, { sid: '1101', cls: '1', num: 1, at: now, until: now + 6e5 }], ['마감 바꾸기', 'PUT', 'sci1/classes/1/pocket/1-1-01/until', 1],
+  ['공용 필기 쓰기', 'PUT', 'sci1/classes/1/ink/1-1-01/s01/shared/x', { pts: '1,1,2,2', color: '#000000', width: 4, by: '1' }], ['스스로 쓰기 권한 주기', 'PUT', 'sci1/classes/1/permissions/1', 's01'], ['발표시키기', 'PUT', 'sci1/classes/1/session/spotlight', '1'],
+  ['모둠 편성 읽기', 'GET', 'sci1/classes/1/groupSets'], ['모둠 편성 만들기', 'PUT', 'sci1/classes/1/groupSets/m1', { method: 'order', count: 1, of: { 1: 1 }, made: now }], ['모둠 판 읽기', 'GET', 'sci1/classes/1/groupInk/1-1-01/s04/m1/1'], ['모둠 판 쓰기', 'PUT', 'sci1/classes/1/groupInk/1-1-01/s04/m1/1/blanks/s04-why', 'a'],
+  ['자료 배부하기', 'PUT', 'sci1/classes/1/handouts/h1', { lesson: '1-1-01', groupSet: 'm1', assign: { 1: 'a' }, made: now }], ['자료 필기 읽기', 'GET', 'sci1/classes/1/handoutInk/h1/1/1'], ['자료 더하기', 'PUT', 'sci1/classes/1/extras/1-1-01/x', { kind: 'web', url: 'https://example.com', title: 'a', at: now }],
   ['인원수 바꾸기', 'PUT', 'sci1/roster/1/count', 3],
 ];
 let bad = 0;

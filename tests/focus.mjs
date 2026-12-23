@@ -57,7 +57,7 @@ check('집중', '접속이 끊기면 회색', gone < 5000, `${(gone / 1000).toFi
 
 // 저장되는 것과 규칙
 const saved = (await db('sci1/classes/3/presence')).data;
-check('저장', 'DB에는 번호·접속 시각·나간 시각만', Object.values(saved).filter(Boolean).flatMap((d) => Object.values(d)).every((d) => Object.keys(d).every((k) => ['at', 'away'].includes(k))));
+check('저장', 'DB에는 번호·접속 시각·나간 시각·보고 있는 장과 위치만', Object.values(saved).filter(Boolean).flatMap((d) => Object.values(d)).every((d) => Object.keys(d).every((k) => ['at', 'away', 'slide', 'view'].includes(k))));
 const tok = await students[0].evaluate(async () => { const { connect } = await import('/resonance-engine/engine.js'); return (await connect('student')).au.currentUser.getIdToken(); });
 const uid = JSON.parse(Buffer.from(tok.split('.')[1], 'base64url')).user_id;
 const anon = await authCall('signUp', { returnSecureToken: true });

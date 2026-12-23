@@ -99,10 +99,10 @@ await lone.locator('.r-join[open]').waitFor();
 check('③', '코드 없이 수업 주소로 바로 열기', true, '코드 입력 화면으로 돌아감');
 
 // ---------- 차시 바꾸기 ----------
-await panel.getByLabel('차시').selectOption('1-1-02');
+await panel.getByLabel('차시', { exact: true }).selectOption('1-1-02');
 await Promise.all([tv, students[0]].map((p) => p.waitForURL(/1-1-02/)));
 check('기능', '차시를 바꾸면 TV와 학생이 함께 이동', true, '1-1-01 → 1-1-02');
-await panel.getByLabel('차시').selectOption('1-1-01');
+await panel.getByLabel('차시', { exact: true }).selectOption('1-1-01');
 await Promise.all([tv, ...students].map((p) => p.waitForURL(/1-1-01/)));
 await tv.waitForFunction(() => document.querySelector('.slide.r-on')?.dataset.id === 's02');
 await tv.keyboard.press('ArrowRight'); await sleep(300); // s03에서 끝내기

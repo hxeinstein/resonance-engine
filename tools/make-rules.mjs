@@ -97,16 +97,34 @@ const LIVE = `${ROOM}.child('session/live').val() === true && ${joined} === ${RO
 const JUST = `${ROOM}.child('session/live').val() === false && ${later(`${ROOM}.child('session/ended')`, 'now - 60000')} && ${joined} === ${ROOM}.child('session/last').val()`;
 const POCKET = `${ROOM}.child('pocket/' + $lesson)`;
 const LATER = `${POCKET}.child('slides/' + $slide + '/after').val() === true && (!${POCKET}.child('until').exists() || ${later(`${POCKET}.child('until')`)})`;
+// 활동지 한 장, 모둠 판, 배부 자료 한 쪽은 모두 같은 모양이에요: strokes(펜), texts(글상자), blanks(글칸), marks(선생님이 덧쓴 것)
+const NUM = `'' + ${ME}.child('num').val()`;
+const HERE = `(${LIVE}) && ${ROOM}.child('session/lesson').val() === $lesson && ${ROOM}.child('session/slide').val() === $slide`;
+// 발표: 교사가 띄운 학생(12)이나 모둠(g3)의 판은 그 반 모두가 볼 수 있어요.
+const SHOWN = (who) => `${IN} && ${HERE} && ${ROOM}.child('session/spotlight').val() === ${who}`;
+// 공용 필기: 교사가 지금 장에서 권한을 준 학생만, 자기가 쓴 것만 고쳐요.
+const SHARE = `${IN} && ${HERE} && (${ROOM}.child('permissions/' + ${ME}.child('num').val()).val() === $slide || ${ROOM}.child('session/allWrite').val() === $slide)`;
+const OWN = `(!data.exists() || data.child('by').val() === ${NUM}) && (!newData.exists() || newData.child('by').val() === ${NUM})`;
+// 모둠: groupSets/{편성}/of/{번호} = 모둠 번호
+const TEAM = (set) => `${IN} && $group.matches(/^[0-9]+$/) && ${ROOM}.child('groupSets/' + ${set} + '/of/' + ${ME}.child('num').val()).exists() && '' + ${ROOM}.child('groupSets/' + ${set} + '/of/' + ${ME}.child('num').val()).val() === $group`;
+// 모둠을 끝낸 뒤 10초는 쓰던 글을 마저 저장할 수 있어요.
+const TEAMWORK = `${TEAM('$set')} && ${ROOM}.child('session/lesson').val() === $lesson && (((${LIVE}) && (${ROOM}.child('session/groupSet').val() === $set || (${ROOM}.child('session/groupLast').val() === $set && ${later(`${ROOM}.child('session/groupEnd')`, 'now - 10000')}))) || ((${JUST}) && ${ROOM}.child('session/groupSet').val() === $set))`;
+const PAPER = TEAM(`${ROOM}.child('handouts/' + $paper + '/groupSet').val()`);
+const PAPERWORK = `${PAPER} && ((${LIVE}) || (${JUST})) && ${ROOM}.child('session/handout').val() === $paper`;
 const WRITE = `${MINE} && ((${ROOM}.child('session/lesson').val() === $lesson && ((${LIVE}) || (${JUST}))) || (${LATER}))`;
 
 const stroke = {
   '.validate': "newData.hasChildren(['pts', 'color', 'width'])",
-  pts: text(20000), color, width: number(1, 80), hi: only, dash: only, $other: no,
+  pts: text(20000), color, width: number(1, 80), hi: only, dash: only, by: text(4), $other: no,
 };
 const note = {
   '.validate': "newData.hasChildren(['x', 'y', 'text', 'size', 'color'])",
   x: number(-800, 2400), y: number(0, 900), text: text(500), size: number(16, 120), color, memo: only, by: text(4), $other: no,
 };
+
+const marks = { strokes: { $stroke: stroke }, texts: { $text: note }, $other: no };
+const blank = { '.validate': "$blank.matches(/^[0-9a-zA-Z_-]+$/) && $blank.beginsWith($slide + '-') && newData.isString() && newData.val().length <= 2000" };
+const drawn = (write) => ({ strokes: { $stroke: { '.write': write, ...stroke } }, texts: { $text: { '.write': write, ...note } }, marks, $other: no });
 
 const subject = {
   '.read': TEACHER, '.write': TEACHER,
@@ -129,11 +147,41 @@ const subject = {
           $uid: {
             '.write': `auth != null && auth.uid === $uid && (!newData.exists() || (${MINE} && ${LIVE}))`,
             '.validate': "newData.hasChildren(['at'])",
-            at: { '.validate': 'newData.isNumber()' }, away: { '.validate': 'newData.isNumber()' }, $other: no,
+            at: { '.validate': 'newData.isNumber()' }, away: { '.validate': 'newData.isNumber()' },
+            slide: text(60), view: text(40), $other: no, // 따라 보기에 쓰는 지금 장과 확대 위치
           },
         },
       },
-      ink: { '.read': IN, $lesson: { $slide: { teacher: { $stroke: stroke }, texts: { $text: note } } } },
+      ink: { '.read': IN, $lesson: { $slide: {
+        teacher: { $stroke: stroke },
+        shared: { $stroke: { '.write': `${SHARE} && ${OWN}`, ...stroke } },
+        texts: { $text: { '.write': `${SHARE} && ${OWN}`, ...note } },
+        $other: no,
+      } } },
+      permissions: { $num: { '.read': MINE, ...text(60) } }, // 값은 권한을 준 슬라이드 id라서, 장을 넘기면 저절로 끝나요
+      groupSets: {
+        '.read': IN,
+        $set: {
+          '.validate': "newData.hasChildren(['method', 'count', 'of', 'made'])",
+          method: { '.validate': 'newData.val().matches(/^(random|order|free)$/)' }, count: number(1, 30), made: { '.validate': 'newData.isNumber()' }, lesson: text(20),
+          of: { $num: number(1, 30) }, used: {}, $other: no,
+        },
+      },
+      groupInk: { $lesson: { $slide: { $set: { $group: {
+        '.read': `(${TEAM('$set')}) || (${SHOWN("'g' + $group")} && ${ROOM}.child('session/groupSet').val() === $set)`,
+        ...drawn(`${TEAMWORK} && ${OWN}`),
+        blanks: { $blank: { '.write': TEAMWORK, ...blank } },
+      } } } } },
+      handouts: {
+        '.read': IN,
+        $paper: { '.validate': "newData.hasChildren(['lesson', 'groupSet', 'assign', 'made'])", lesson: text(20), groupSet: text(40), assign: { $group: text(60) }, made: { '.validate': 'newData.isNumber()' }, $other: no },
+      },
+      handoutInk: { $paper: { $group: { $page: {
+        '.read': `(${PAPER}) || (${IN} && (${LIVE}) && ${ROOM}.child('session/handout').val() === $paper && ${ROOM}.child('session/spotlight').val() === 'g' + $group)`,
+        ...drawn(`${PAPERWORK} && ${OWN}`),
+      } } } },
+      handoutAt: { $paper: { $group: { '.read': PAPER, $num: { '.write': `${PAPERWORK} && $num === ${NUM}`, ...number(1, 500) } } } },
+      extras: { '.read': IN }, // 수업 중에 더한 자료(교사만 써요)
       boards: {
         '.read': IN,
         $lesson: { $board: { '.validate': "$board.matches(/^b[0-9a-z]+$/) && newData.hasChildren(['after', 'at'])", after: text(40), at: number(0, 9e15), $other: no } },
@@ -151,12 +199,10 @@ const subject = {
         $lesson: {
           $slide: {
             $num: {
-              '.read': MINE,
+              '.read': `(${MINE}) || (${SHOWN('$num')})`,
               '.validate': '$num.matches(/^([1-9]|[12][0-9]|30)$/)',
-              strokes: { $stroke: { '.write': WRITE, ...stroke } },
-              texts: { $text: { '.write': WRITE, ...note } },
-              blanks: { $blank: { '.write': WRITE, '.validate': "$blank.matches(/^[0-9a-zA-Z_-]+$/) && $blank.beginsWith($slide + '-') && newData.isString() && newData.val().length <= 2000" } },
-              $other: no,
+              ...drawn(WRITE),
+              blanks: { $blank: { '.write': WRITE, ...blank } },
             },
           },
         },
