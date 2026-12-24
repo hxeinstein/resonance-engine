@@ -119,6 +119,6 @@
 - 실제 사이트에서 바깥 사람이 막히는지는 `node live-rules.mjs`로 봐요.
 
 
-`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 켜고 `node run.mjs`(1단계), `node class.mjs`(대기 화면·함께보기·여백·펜 도구·판서 장), `node focus.mjs`(집중 표시·움직이는 자료), `node fold.mjs`(도구 막대 숨기기·학생 칸 접기), `node zoom.mjs`(확대)와 `node strip.mjs`(슬라이드 목록. 둘 다 `LESSON`에 넣은 차시 파일로 해요. 저장소 밖에 둬요)를 하나씩 실행해요. 크롬이 설치돼 있어야 해요.
+`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 `emulators.ps1`로 켜고(새 자료 하나만 볼 때는 `node check-material.mjs 파일경로`) `node run.mjs`(1단계), `node class.mjs`(대기 화면·함께보기·여백·펜 도구·판서 장), `node focus.mjs`(집중 표시·움직이는 자료), `node fold.mjs`(도구 막대 숨기기·학생 칸 접기), `node zoom.mjs`(확대)와 `node strip.mjs`(슬라이드 목록. 둘 다 `LESSON`에 넣은 차시 파일로 해요. 저장소 밖에 둬요)를 하나씩 실행해요. 크롬이 설치돼 있어야 해요.
 
 `node first-screen.mjs`는 차시 첫 화면이 뜨는 시간만 재요(에뮬레이터 필요 없음). PC가 바쁘면 값이 크게 흔들려서, `node first-cost.mjs`로 실제 계산 시간도 함께 봐요. 확대·옮기기 속도는 `node zoom-speed.mjs`로 재요. 앞의 세 시험은 `lesson-small.html`(4장)로 해요.
