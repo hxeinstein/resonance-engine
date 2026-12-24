@@ -108,6 +108,7 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
       stage.textContent = isSpot(picked) ? '발표 끝' : '발표'; pressed(stage, isSpot(picked));
       follow.textContent = looking === picked ? '따라 보기 끝' : '따라 보기'; pressed(follow, looking === picked);
     }
+    allow.hidden = stage.hidden = every.hidden = session.mode === 'escape'; // 방탈출에는 쓰기와 발표가 없어요
     const all = !!session.allWrite && session.allWrite === session.slide;
     every.textContent = all ? '전체 발표 끝내기' : '전체 발표시키기'; pressed(every, all);
     pressed(gather, looking === 'all');
@@ -172,7 +173,7 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
       const jump = el('input', { inputmode: 'numeric', maxlength: '3', value: '1', 'aria-label': '쪽 번호' });
       teamTop.replaceChildren(
         el('div', { class: 't-tools' }, el('strong', {}, `모둠 활동 중 `, elapsed), (() => { const b = btn('모둠 판 모아 보기', () => look('all')); pressed(b, looking === 'all'); return b; })(), end, (() => { const b = btn(session.names ? '이름 보기 켜짐' : '항상 이름 보기', guard(() => push({ 'session/names': session.names ? null : true }))); pressed(b, !!session.names); return b; })()),
-        session.handout || /^(sheet|board)$/.test(session.mode) ? '' : el('p', { class: 't-hint' }, '활동지나 빈 판서 장으로 넘기면 모둠 판이 열려요. 자료를 나눠 주면 바로 그 자료가 열려요.'),
+        session.mode === 'escape' ? el('p', { class: 't-hint' }, '비밀 창고는 접속한 모둠원이 모두 같은 답을 내야 열려요.') : session.handout || /^(sheet|board)$/.test(session.mode) ? '' : el('p', { class: 't-hint' }, '활동지나 빈 판서 장으로 넘기면 모둠 판이 열려요. 자료를 나눠 주면 바로 그 자료가 열려요.'),
         teams(of, set.count),
         el('section', { class: 't-give' }, el('h3', {}, '자료 나눠 주기'), ...(!files.length ? [el('p', { class: 't-hint' }, '준비된 배부 자료가 없어요. 과목 저장소의 handouts 폴더에 넣은 자료가 여기에 나와요.')]
           : session.handout ? [el('div', { class: 't-tools' }, el('span', {}, '나눠 준 자료를 보는 중이에요.'), el('label', {}, '모두 ', jump, '쪽으로'), btn('보내기', guard(() => push({ 'session/allPage': `${Date.now()}:${Math.max(1, Number(jump.value) || 1)}` }))), btn('자료 거두기', guard(() => push({ 'session/handout': null, 'session/allPage': null, 'session/spotlight': null, 'session/spotBy': null, 'session/spotPage': null }))))]
@@ -209,8 +210,11 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
   const url = el('input', { type: 'url', 'aria-label': '주소', placeholder: '유튜브나 웹앱 주소(https://…)' }), title = el('input', { type: 'text', maxlength: '60', 'aria-label': '자료 이름', placeholder: '이름(안 써도 돼요)' });
   const addItem = async (item) => { const id = newId('x'); await push({ [`extras/${now().session.lesson}/${id}`]: { ...item, at: fb.db.serverTimestamp() } }); return id; };
   const extraList = el('div', { class: 't-list' });
-  const ready = [...allLessons(course).filter((l) => l.ready).map((l) => ['lesson', l.id, `차시: ${l.title}`]), ...(course.handouts || []).map((h) => ['handout', h.id, `배부 자료: ${h.title}`])];
-  const readyPick = el('select', { 'aria-label': '차시나 배부 자료 더하기', onchange: guard(async () => { const r = ready[Number(readyPick.value)]; readyPick.value = ''; if (r) await addItem({ kind: r[0], ref: r[1], title: r[2] }); }) }, el('option', { value: '' }, '다른 차시·배부 자료 더하기'), ...ready.map((r, i) => el('option', { value: String(i) }, r[2])));
+  let ready = [];
+  const listReady = () => [...allLessons(course).filter((l) => l.ready && l.kind !== 'escape').map((l) => ['lesson', l.id, `차시: ${l.title}`]), ...(course.handouts || []).map((h) => ['handout', h.id, `배부 자료: ${h.title}`])];
+  const readyPick = el('select', { 'aria-label': '차시나 배부 자료 더하기', onchange: guard(async () => { const r = ready[Number(readyPick.value)]; readyPick.value = ''; if (r) await addItem({ kind: r[0], ref: r[1], title: r[2] }); }) });
+  const restock = () => { ready = listReady(); readyPick.replaceChildren(el('option', { value: '' }, '다른 차시·배부 자료 더하기'), ...ready.map((r, i) => el('option', { value: String(i) }, r[2]))); };
+  restock();
   extraBox.append(el('form', { class: 't-tools', novalidate: '', onsubmit: (e) => { e.preventDefault(); guard(async () => {
     const raw = url.value.trim(), full = /^[a-z]+:/i.test(raw) ? raw : `https://${raw}`;
     let u; try { u = new URL(full); } catch { say('주소를 다시 확인해 주세요.'); return; }
@@ -276,7 +280,7 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
     drawTools();
   }
   return {
-    row, boxes: [groupBox, extraBox, toolBox], draw, drawNames,
+    row, boxes: [groupBox, extraBox, toolBox], draw, drawNames, restock,
     choose(c) {
       stops.forEach((s) => s()); stopExtras?.(); stopExtras = null; shownLesson = null;
       perms = {}; sets = {}; draft = null; held = null; picked = null; looking = null; drawnTeams = drawnExtras = '';

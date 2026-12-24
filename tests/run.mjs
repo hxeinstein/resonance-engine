@@ -209,7 +209,7 @@ check('⑤', '실제 계산 시간 × 6: 펜이 한 번 움직일 때', pen < 16
 
 // 첫 화면 열림
 const cold = await (await context()).newPage();
-await login(cold, 25);
+await login(cold, 19);
 await normal(students[0]);
 await cold.goto('about:blank');
 await slow(cold, '새 창');

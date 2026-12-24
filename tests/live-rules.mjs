@@ -23,6 +23,9 @@ const tries = [
   ['공용 필기 쓰기', 'PUT', 'sci1/classes/1/ink/1-1-01/s01/shared/x', { pts: '1,1,2,2', color: '#000000', width: 4, by: '1' }], ['스스로 쓰기 권한 주기', 'PUT', 'sci1/classes/1/permissions/1', 's01'], ['발표시키기', 'PUT', 'sci1/classes/1/session/spotlight', '1'],
   ['모둠 편성 읽기', 'GET', 'sci1/classes/1/groupSets'], ['모둠 편성 만들기', 'PUT', 'sci1/classes/1/groupSets/m1', { method: 'order', count: 1, of: { 1: 1 }, made: now }], ['모둠 판 읽기', 'GET', 'sci1/classes/1/groupInk/1-1-01/s04/m1/1'], ['모둠 판 쓰기', 'PUT', 'sci1/classes/1/groupInk/1-1-01/s04/m1/1/blanks/s04-why', 'a'],
   ['자료 배부하기', 'PUT', 'sci1/classes/1/handouts/h1', { lesson: '1-1-01', groupSet: 'm1', assign: { 1: 'a' }, made: now }], ['자료 필기 읽기', 'GET', 'sci1/classes/1/handoutInk/h1/1/1'], ['자료 더하기', 'PUT', 'sci1/classes/1/extras/1-1-01/x', { kind: 'web', url: 'https://example.com', title: 'a', at: now }],
+  ['수업자료 받기 1', 'GET', 'materials/sci1/1-1-01'], ['수업자료 받기 2', 'GET', 'materials/sci1/1-1-02'], ['방탈출 받기', 'GET', 'materials/sci1/1-1-esc'], ['수업자료 전체 받기', 'GET', 'materials'], ['과목 자료 받기', 'GET', 'materials/sci1'],
+  ['수업자료 바꾸기', 'PUT', 'materials/sci1/1-1-01', 'x'], ['수업자료 지우기', 'DELETE', 'materials/sci1/1-1-01'], ['자료 목록 읽기', 'GET', 'shelf/sci1'], ['자료 목록 바꾸기', 'PUT', 'shelf/sci1/1-1-01', { name: 'x' }],
+  ['방탈출 기록 읽기', 'GET', 'sci1/classes/1/escape/1-1-esc'], ['방탈출 저장 쓰기', 'PUT', 'sci1/classes/1/escape/1-1-esc/state/1', '{}'], ['방탈출 답 쓰기', 'PUT', 'sci1/classes/1/escape/1-1-esc/log/x', { q: 'x1', ok: true, wrong: '[]', g: 1, at: now }], ['비밀 창고 답 쓰기', 'PUT', 'sci1/classes/1/escape/1-1-esc/team/m1/1/votes/1/x1', { a: 'x', n: 1 }], ['방탈출 끝내기', 'PUT', 'sci1/classes/1/session/finish', true], ['영상 자리 바꾸기', 'PUT', 'sci1/classes/1/session/tube', { id: 'x' }],
   ['인원수 바꾸기', 'PUT', 'sci1/roster/1/count', 3], ['명단 읽기', 'GET', 'sci1/roster/1'], ['번호 빼기', 'PUT', 'sci1/roster/1/out/3', true],
 ];
 let bad = 0;

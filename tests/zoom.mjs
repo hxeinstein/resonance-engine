@@ -2,7 +2,7 @@
 // 실행: node zoom.mjs   (준비는 run.mjs와 같아요. resonance-sci1 폴더가 옆에 있어야 해요)
 import { check, sleep, db, context, current, panel, startClass, endClass, login, join, draw, path, HERE, SITE, finish, mkdir } from './setup.mjs';
 
-process.env.LESSON ||= path.join(HERE, '../../resonance-sci1/lessons/1-1-01.html');
+process.env.LESSON ||= path.join(HERE, '../../시험자료/1-1-01-old.html');
 await mkdir(path.join(HERE, 'shots'), { recursive: true });
 const shot = (p, name) => p.screenshot({ path: path.join(HERE, `shots/${name}.png`) });
 const until = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(50); } return false; };
@@ -92,7 +92,7 @@ check('넘기기', '다른 장으로 가면 1배로', (await current(tab)) === '
 
 // ----- s06 카드 끌기: 1·2·4배, 손가락과 마우스 -----
 const pc = await (await context({ viewport: size })).newPage();
-await login(pc, 21);
+await login(pc, 12);
 await pc.goto(`${SITE}/resonance-sci1/lessons/1-1-01.html#s06`);
 await pc.waitForFunction(() => document.querySelector('.slide.r-on')?.dataset.id === 's06' && document.querySelector('.r-rate'));
 await open('s06');

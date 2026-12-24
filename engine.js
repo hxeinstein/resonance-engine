@@ -716,32 +716,36 @@ function zoomTools(view, bar, { allowed = () => true, changed = () => {}, hand =
   return { nodes, stop, busy: () => !!wait || mode === 'pan' || mode === 'pinch' };
 }
 
-const fullButton = () => (document.documentElement.requestFullscreen
+export const fullButton = () => (document.documentElement.requestFullscreen
   ? el('button', { class: 'r-full', type: 'button', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) }, '전체 화면')
   : null);
 
 export const lessonUrl = (base, id, query = '') => new URL(`lessons/${id}.html${query}`, base).href;
 
 // ---------- 로그인 ----------
-const goHome = (base) => (why = '') => location.replace(`${base.href}${why ? `#${why}` : ''}`);
+export const goHome = (base) => (why = '') => location.replace(`${base.href}${why ? `#${why}` : ''}`);
 // 자료도 로그인해야 볼 수 있어요. 학생이면 로그인 지킴이를, 교사면 null을 돌려줘요.
-async function enter(view, ctx) {
+async function gate(ctx, cover) {
   const acc = await import('./account.js');
-  if (!acc.me(ctx.course)) {
-    if (await acc.isTeacher(ctx.course)) { view.cover(); return null; }
-    await new Promise((ok) => {
-      view.cover(acc.loginCard(ctx.course, async ({ who, code }) => {
-        if (code) location.replace(lessonUrl(ctx.base, (await acc.joinClass(ctx.course, who, code)).lesson, '?live=student'));
-        else ok();
-      }), el('a', { class: 'r-btn', href: ctx.base.href }, '첫 화면으로'));
-    });
-  }
+  if (acc.me(ctx.course)) return 'student';
+  if (await acc.isTeacher(ctx.course)) return 'teacher';
+  await new Promise((ok) => {
+    cover(acc.loginCard(ctx.course, async ({ who, code }) => {
+      if (code) location.replace(lessonUrl(ctx.base, (await acc.joinClass(ctx.course, who, code)).lesson, '?live=student'));
+      else ok();
+    }), el('a', { class: 'r-btn', href: ctx.base.href }, '첫 화면으로'));
+  });
+  return 'student';
+}
+async function enter(view, ctx) {
+  const acc = await import('./account.js'), role = await gate(ctx, (...kids) => view.cover(...kids));
   view.cover();
+  if (role === 'teacher') return null;
   return acc.guard(ctx.course, { leave: goHome(ctx.base), warn: (text) => view.toast(text, 0) }).then((g) => g || new Promise(() => {}));
 }
 
 // 유튜브 영상 장이 있는 차시에서만 재생기를 불러요.
-const watchTubes = (view) => { if (view.pages.some((s) => s.dataset.type === 'video')) import('./extras.js').then((x) => x.tubes(view, () => true)()).catch((e) => console.warn(e)); };
+const watchTubes = (view) => { if (view.pages.some((s) => s.dataset.type === 'video' && !s.querySelector('a.yt'))) import('./extras.js').then((x) => x.tubes(view, () => true)()).catch((e) => console.warn(e)); };
 
 // ---------- 복습 모드 ----------
 async function review(view, ctx) {
@@ -761,7 +765,7 @@ async function review(view, ctx) {
   view.changed();
 
   const G = await enter(view, ctx);
-  if (!G) return; // 교사가 보는 중
+  if (!G) { soundButton(bar, true); return; } // 교사가 보는 중
   const me = G.who;
   view.root.append(el('div', { class: 'r-chip' }, `${me.cls}반 ${me.num}번`));
   const looking = await (await import('./work.js')).reviewWork(view, ctx, G, bar, penTools);
@@ -794,6 +798,7 @@ async function review(view, ctx) {
   };
   toggle.addEventListener('click', flip);
   bar.row.append(sep(), toggle);
+  soundButton(bar);
   if (ctx.params.has('ink')) flip();
 }
 
@@ -803,19 +808,37 @@ function animSync(view, fb, write) {
   const me = Math.random().toString(36).slice(2, 10);
   let n = 0, got = '', offset = 0;
   fb.db.onValue(fb.at('.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
+  // 상태는 글자 한 줄로 보내요. 데이터베이스는 빈 목록과 빈 값을 버려서, 그대로 보내면 받는 쪽 자료가 깨질 수 있어요.
+  let sent = '', trail = 0;
+  const get = () => view.slide?._anim?.getState?.();
+  const sign = (s) => JSON.stringify(s.playing === true ? { ...s, v: 0, t: 0 } : s); // 재생 중에 흐르는 시점은 각 기기가 스스로 세요
   const send = () => {
-    const state = view.slide?._anim?.getState?.();
-    if (state) write({ slide: view.id, by: me, n: ++n, at: fb.db.serverTimestamp(), state: JSON.parse(JSON.stringify(state)) });
+    const state = get();
+    if (!state) return;
+    sent = sign(state);
+    write({ slide: view.id, by: me, n: ++n, at: fb.db.serverTimestamp(), state: JSON.stringify(state) });
+  };
+  // 손을 뗀 뒤에 자료가 스스로 움직여서 나온 결과(실험 결과 등)도 따라가며 보내요. 3초 동안 그대로면 그만 봐요.
+  const chase = () => {
+    clearInterval(trail);
+    const slide = view.slide;
+    let still = 0;
+    trail = setInterval(() => {
+      const s = view.slide === slide && get();
+      if (!s) { clearInterval(trail); return; }
+      if (sign(s) !== sent) { still = 0; send(); } else if (!s.playing && ++still >= 12) clearInterval(trail);
+    }, 250);
   };
   const apply = (s, change = (x) => x) => {
     const key = s && `${s.by}:${s.n}`;
     if (!s || s.slide !== view.id || s.by === me || key === got) return;
     got = key;
-    const state = { ...s.state };
+    clearInterval(trail); // 다른 창에서 조작하면 이 창은 따라가기만 해요
+    const state = typeof s.state === 'string' ? JSON.parse(s.state) : { ...s.state };
     if (state.playing && typeof state.t === 'number') state.t += Math.max(0, Date.now() + offset - s.at) / 1000;
     view.slide._anim?.setState?.(change(state));
   };
-  return { send, apply, forget() { got = ''; }, offset: () => offset };
+  return { send, chase, apply, forget() { got = ''; }, offset: () => offset };
 }
 
 // 너무 느린 기기(3초 동안 1초에 8장도 못 그림)에서는 그 자료를 멈춰 둬요.
@@ -842,7 +865,7 @@ function easeHeavy(view) {
 }
 
 // ---------- 수업 화면 공통 ----------
-const roomOf = (ctx, fb, cls) => (p) => fb.at(`${ctx.course.id}/classes/${cls}${p && `/${p}`}`);
+export const roomOf = (ctx, fb, cls) => (p) => fb.at(`${ctx.course.id}/classes/${cls}${p && `/${p}`}`);
 export function follow(view, ctx, fb, at, { onSession, onShown, onDenied, together = () => true }) {
   const watched = new Set();
   // 한 번 본 슬라이드의 필기는 계속 이어 받아서, 다시 넘겨도 바로 보여요.
@@ -891,7 +914,7 @@ const clockText = () => { const d = new Date(); return `${d.getHours()}:${String
 setInterval(() => { for (const c of document.querySelectorAll('.r-clock')) if (c.textContent !== clockText()) c.textContent = clockText(); }, 1000);
 
 // 수업 대기 화면: TV에는 코드와 접속 번호까지, 학생에게는 제목·주제·공지만 보여요.
-function waitScreen(ctx, s, ...extra) {
+export function waitScreen(ctx, s, ...extra) {
   const info = lessonInfo(ctx);
   return [
     el('div', { class: 'r-clock' }, clockText()),
@@ -900,6 +923,46 @@ function waitScreen(ctx, s, ...extra) {
     s.notice ? el('p', { class: 'r-notice' }, s.notice) : null,
     ...extra,
   ].filter(Boolean);
+}
+
+// 접속 상태: 끊기면 서버가 지우고, 다시 이어지면 다시 써요. where(): 지금 장과 확대 위치
+// 화면을 벗어나면 그 시각(away)을 바로 적어요. 숨은 화면에서는 시계가 느려져서, 몇 초가 지났는지는 조작판이 세요.
+export function attend(fb, at, num, uid, where = () => ({ slide: '', view: '' })) {
+  let away = false, told = '', moving = 0;
+  const seat = at(`presence/${num}/${uid}`);
+  const mark = () => { const p = where(); told = JSON.stringify(p); return fb.db.set(seat, { at: fb.db.serverTimestamp(), ...(away && { away: fb.db.serverTimestamp() }), ...p }); };
+  const look = () => {
+    const now = document.hidden || !document.hasFocus();
+    if (now === away) return;
+    away = now;
+    mark().catch(() => {});
+  };
+  document.addEventListener('visibilitychange', look);
+  addEventListener('blur', look);
+  addEventListener('focus', look);
+  setInterval(look, 1000);
+  fb.db.onValue(fb.at('.info/connected'), async (s) => {
+    if (!s.val()) return;
+    try {
+      await fb.db.onDisconnect(seat).remove();
+      away = document.hidden || !document.hasFocus();
+      await mark();
+    } catch { /* 수업이 막 끝난 경우: session 처리에서 나가요 */ }
+  });
+  // 지금 장과 확대 위치는 선생님의 '따라 보기'에만 써요. 바뀔 때만, 1초에 한 번까지 보내요.
+  return () => { moving ||= setTimeout(() => { moving = 0; const p = where(), k = JSON.stringify(p); if (k !== told && !away) { told = k; fb.db.update(seat, p).catch(() => {}); } }, 1000); };
+}
+
+// 자료의 소리(window.SOUND) 단추: 모두 → 효과음과 목소리만 → 끔
+function soundButton(bar, remember) {
+  const S = window.SOUND;
+  if (!S?.set || !S.mode) return;
+  const words = ['소리 모두 켜짐', '효과음과 목소리만', '소리 꺼짐'], pic = ['<path d="M15 9q3 3 0 6M18 6q6 6 0 12"/>', '<path d="M15 9q3 3 0 6"/>', '<path d="M16 9l5 6M21 9l-5 6"/>'];
+  const button = el('button', { class: 'r-sound', type: 'button', onclick: () => S.set((S.mode() + 1) % 3) });
+  const paint = (m) => { button.innerHTML = icon(`<path d="M4 10v4h3l5 4V6L7 10z" fill="currentColor"/>${pic[m]}`); button.title = words[m]; button.setAttribute('aria-label', words[m]); };
+  S.onmode = (m) => { paint(m); if (m < 2) S.fx?.('tap'); if (remember) try { localStorage.setItem('resonance.sound', m); } catch { /* 저장이 막힌 브라우저 */ } };
+  paint(S.mode());
+  bar.row.append(sep(), button);
 }
 
 // ---------- 학생 수업 화면 ----------
@@ -1001,36 +1064,46 @@ async function student(view, ctx) {
   });
   view.listeners.push(layout);
   fb.db.onValue(at(`permissions/${num}`), (s) => { allowed = s.val(); const had = shares(); layout(); if (had) view.toast('선생님이 쓰기 권한을 줬어요. 쓰는 것이 모두에게 보여요.'); }, () => {});
-  // 접속 상태: 끊기면 서버가 지우고, 다시 이어지면 다시 써요.
-  // 화면을 벗어나면 그 시각(away)을 바로 적어요. 숨은 화면에서는 시계가 느려져서, 몇 초가 지났는지는 조작판이 세요.
-  let away = false;
-  const seat = at(`presence/${me.num}/${uid}`);
-  // 지금 장과 확대 위치는 선생님의 '따라 보기'에만 써요. 바뀔 때만, 1초에 한 번까지 보내요.
-  const spotNow = () => ({ slide: view.id || '', view: view.view.z > 1 || view.view.x !== FIT.x ? `${view.view.z.toFixed(2)},${Math.round(view.view.x)},${Math.round(view.view.y)}` : '' });
-  let where = '', moving = 0;
-  const moved = () => { moving ||= setTimeout(() => { moving = 0; const p = spotNow(), k = JSON.stringify(p); if (k !== where && !away) { where = k; fb.db.update(seat, p).catch(() => {}); } }, 1000); };
-  const mark = () => { const p = spotNow(); where = JSON.stringify(p); return fb.db.set(seat, { at: fb.db.serverTimestamp(), ...(away && { away: fb.db.serverTimestamp() }), ...p }); };
-  const look = () => {
-    const now = document.hidden || !document.hasFocus();
-    if (now === away) return;
-    away = now;
-    mark().catch(() => {});
-  };
-  document.addEventListener('visibilitychange', look);
-  addEventListener('blur', look);
-  addEventListener('focus', look);
-  setInterval(look, 1000);
+  const moved = attend(fb, at, me.num, uid, () => ({ slide: view.id || '', view: view.view.z > 1 || view.view.x !== FIT.x ? `${view.view.z.toFixed(2)},${Math.round(view.view.x)},${Math.round(view.view.y)}` : '' }));
   view.listeners.push(moved);
   const zoomedTo = view.onzoom;
   view.onzoom = () => { zoomedTo(); moved(); };
-  fb.db.onValue(fb.at('.info/connected'), async (s) => {
-    if (!s.val()) return;
-    try {
-      await fb.db.onDisconnect(seat).remove();
-      away = document.hidden || !document.hasFocus();
-      await mark();
-    } catch { /* 수업이 막 끝난 경우: 위의 session 처리에서 복습 모드로 넘어가요 */ }
-  });
+  soundButton(bar);
+}
+
+// ---------- 교사 화면의 대기·코드 화면 ----------
+export function doorway(ctx, fb, cls, { inPanel, push, back }) {
+  // 대기 화면에 보일 접속·미접속 번호. 대기 화면에서만 써요(수업 중 TV에는 학생 정보를 띄우지 않아요).
+  let present = {}, roster = [], stopNumbers = null;
+  const numbers = el('div', { class: 'r-present' });
+  const drawNumbers = () => {
+    const on = (n) => Object.keys(present[n] || {}).length > 0;
+    const all = Array.from({ length: NUMS }, (_, i) => i + 1).filter((n) => roster.includes(n) || on(n));
+    numbers.replaceChildren(
+      el('p', {}, `접속 ${all.filter(on).length}명 · 미접속 ${all.filter((n) => !on(n)).length}명`),
+      el('div', {}, ...all.map((n) => el('span', { class: on(n) ? 'on' : null }, String(n)))));
+  };
+  watchRoster(fb, ctx.course, cls, (r) => { roster = r.nums; drawNumbers(); }, () => {});
+  const stop = () => { stopNumbers?.(); stopNumbers = null; };
+  return {
+    stop,
+    key: (s) => (s.wait ? `wait|${s.code}|${s.lesson}|${s.notice || ''}` : s.showCode ? `code|${s.code}` : ''),
+    show(view, s) {
+      const start = el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => push({ 'session/wait': null, 'session/showCode': null }) }, '수업 화면 보기');
+      const how = el('small', {}, "'수업 들어가기'를 누르고 코드를 넣어 주세요");
+      // 첫 화면 주소 QR. 과목 저장소에 assets/qr.svg가 없으면 보이지 않아요(tools/make-qr.mjs로 만들어요).
+      const qr = inPanel ? null : el('img', { class: 'r-qr', src: new URL('assets/qr.svg', ctx.base).href, alt: '학생 첫 화면 QR', onerror: (e) => e.target.remove() });
+      if (s.wait) {
+        stopNumbers ??= fb.db.onValue(roomOf(ctx, fb, cls)('presence'), (p) => { present = p.val() || {}; drawNumbers(); });
+        view.cover(...waitScreen(ctx, s, el('div', { class: 'r-door' }, el('div', { class: 'r-code' }, el('span', {}, `${cls}반 수업 코드`), el('b', {}, s.code), how), qr), numbers, el('div', { class: 'r-actions' }, start, back())));
+        view.lid.classList.add('r-wait');
+        return;
+      }
+      stop();
+      if (s.showCode) view.cover(`${cls}반 수업 코드`, el('b', {}, s.code), how, qr, start, back());
+      else view.cover();
+    },
+  };
 }
 
 // ---------- 교사 발표 화면(TV) ----------
@@ -1058,7 +1131,7 @@ async function presenter(view, ctx) {
   let wait = 0;
   const touched = (e) => {
     if (wait || view.tool === 'hand' || (e.type === 'pointermove' && !e.buttons) || !e.target.closest?.('section.slide')) return;
-    wait = setTimeout(() => { wait = 0; sync.send(); }, e.type === 'click' ? 0 : 150);
+    wait = setTimeout(() => { wait = 0; sync.send(); sync.chase(); }, e.type === 'click' ? 0 : 150);
   };
   for (const type of ['click', 'input', 'change', 'pointermove', 'pointerup']) view.stage.addEventListener(type, touched, true);
 
@@ -1067,7 +1140,7 @@ async function presenter(view, ctx) {
   const goTo = (id, step = 0) => {
     steered = id;
     return {
-      'session/slide': id, 'session/wait': null, 'session/showCode': null, 'session/anim': null, 'session/view': null,
+      'session/slide': id, 'session/wait': null, 'session/showCode': null, 'session/anim': null, 'session/view': null, 'session/tube': null, 'session/tubeAsk': null,
       'session/step': step || null, 'session/open': null,
       // 장을 넘기면 발표와 쓰기 권한은 저절로 끝나요.
       'session/spotlight': null, 'session/spotBy': null, 'session/spotPage': null, 'session/allWrite': null, permissions: null,
@@ -1103,18 +1176,8 @@ async function presenter(view, ctx) {
   setInterval(teamWord, 1000);
   view.root.append(el('div', { class: 'r-corner' }, inPanel ? null : fullButton(), spotEnd, teamEnd, zoomJoint, joint, chip));
 
-  // 대기 화면에 보일 접속·미접속 번호. 대기 화면에서만 써요(수업 중 TV에는 학생 정보를 띄우지 않아요).
-  let present = {}, roster = [], lid = '';
-  const numbers = el('div', { class: 'r-present' });
-  const drawNumbers = () => {
-    const on = (n) => Object.keys(present[n] || {}).length > 0;
-    const all = Array.from({ length: NUMS }, (_, i) => i + 1).filter((n) => roster.includes(n) || on(n));
-    numbers.replaceChildren(
-      el('p', {}, `접속 ${all.filter(on).length}명 · 미접속 ${all.filter((n) => !on(n)).length}명`),
-      el('div', {}, ...all.map((n) => el('span', { class: on(n) ? 'on' : null }, String(n)))));
-  };
-  watchRoster(fb, ctx.course, cls, (r) => { roster = r.nums; drawNumbers(); }, () => {});
-  let stopNumbers = null;
+  let lid = '';
+  const door = doorway(ctx, fb, cls, { inPanel, push, back });
 
   let now = work.scene(ctx, null, '', {});
   const link = work.links(fb, at, () => again()), place = work.placer(view, ctx), aids = extras.classAids(view, ctx, { fb, at, teacher: true, quiet: inPanel, push });
@@ -1144,7 +1207,7 @@ async function presenter(view, ctx) {
       chip.hidden = joint.hidden = zoomJoint.hidden = !s?.live;
       if (!s?.live) {
         lid = 'end';
-        stopNumbers?.(); stopNumbers = null;
+        door.stop();
         view.cover('수업이 끝났어요.', el('small', {}, '조작판에서 수업을 시작하면 이어서 열려요.'), back());
         return false;
       }
@@ -1154,27 +1217,15 @@ async function presenter(view, ctx) {
       zoomJoint.hidden = s.together === false;
       zoomJoint.textContent = s.zoomTogether ? '확대 같이 보기 켜짐' : '확대 같이 보기 꺼짐';
       zoomJoint.setAttribute('aria-pressed', !!s.zoomTogether);
-      const key = s.wait ? `wait|${s.code}|${s.lesson}|${s.notice || ''}` : s.showCode ? `code|${s.code}` : '';
+      const key = door.key(s);
       if (key === lid && (key || !view.lid)) return;
       lid = key;
-      const start = el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => push({ 'session/wait': null, 'session/showCode': null }) }, '수업 화면 보기');
-      const how = el('small', {}, "'수업 들어가기'를 누르고 코드를 넣어 주세요");
-      // 첫 화면 주소 QR. 과목 저장소에 assets/qr.svg가 없으면 보이지 않아요(tools/make-qr.mjs로 만들어요).
-      const qr = inPanel ? null : el('img', { class: 'r-qr', src: new URL('assets/qr.svg', ctx.base).href, alt: '학생 첫 화면 QR', onerror: (e) => e.target.remove() });
-      if (s.wait) {
-        stopNumbers ??= fb.db.onValue(fb.at(`${root}/presence`), (p) => { present = p.val() || {}; drawNumbers(); });
-        view.cover(...waitScreen(ctx, s, el('div', { class: 'r-door' }, el('div', { class: 'r-code' }, el('span', {}, `${cls}반 수업 코드`), el('b', {}, s.code), how), qr), numbers, el('div', { class: 'r-actions' }, start, back())));
-        view.lid.classList.add('r-wait');
-        return;
-      }
-      stopNumbers?.(); stopNumbers = null;
-      if (s.showCode) view.cover(`${cls}반 수업 코드`, el('b', {}, s.code), how, qr, start, back());
-      else view.cover();
+      door.show(view, s);
     },
     onShown(s) {
       if (!zooms.busy()) view.look(s.view);
       sync.apply(s.anim);
-      if (steered === view.id) { steered = null; sync.send(); } // 넘긴 창이 자료의 첫 상태를 알려요
+      if (steered === view.id) { steered = null; sync.send(); sync.chase(); } // 넘긴 창이 자료의 첫 상태를 알려요
       pens.refresh(); pad.update();
       if (view.leaf) return;
       // 조작판이 '지금 활동지인지' 알 수 있게 적고, 모둠 판을 쓴 장은 편성 기록에 남겨요(나중에 다시 열 때 써요).
@@ -1223,6 +1274,15 @@ async function presenter(view, ctx) {
     bar.hidden = off; showBar.hidden = !off;
     try { if (off) localStorage.setItem(memo, '1'); else localStorage.removeItem(memo); } catch { /* 저장이 막힌 브라우저 */ }
   };
+  if (!inPanel) {
+    soundButton(bar, true);
+    // 브라우저는 그 화면을 한 번 누르기 전에는 소리를 막아요.
+    if (window.SOUND && navigator.userActivation?.hasBeenActive === false) {
+      const nudge = el('div', { class: 'r-chip r-nudge' }, '이 화면을 한 번 누르면 소리가 켜져요');
+      view.root.append(nudge);
+      for (const t of ['pointerup', 'keyup']) addEventListener(t, () => nudge.remove(), { once: true, capture: true });
+    }
+  }
   bar.row.append(sep(), hideBar);
   bar.classList.add('r-many');
   bar.after(showBar);
@@ -1487,7 +1547,7 @@ export function penTools(view, bar, db, { tools: kinds = ['pen', 'marker', 'eras
 // ---------- 과목 첫 화면 ----------
 async function home(box) {
   const base = new URL('.', location.href);
-  const [course, acc] = await Promise.all([loadCourse(base), import('./account.js')]);
+  const [course, acc, shelf] = await Promise.all([loadCourse(base), import('./account.js'), import('./material.js')]);
   const why = location.hash.slice(1);
   if (why) history.replaceState(null, '', location.pathname);
   const top = (...kids) => el('header', { class: 'r-top' }, el('div', { class: 'r-brand' }, el('span', { html: LOGO }), el('h1', {}, course.title.replace(/^HI-Science\s*·\s*/, ''))), el('div', { class: 'r-me' }, ...kids));
@@ -1500,13 +1560,18 @@ async function home(box) {
     return;
   }
 
-  let n = 0;
-  const list = el('div', { role: 'tabpanel' }, ...course.units.map((u) => el('section', { class: 'r-unit' },
-    el('h2', {}, u.title),
-    el('ol', {}, ...u.lessons.map((l) => {
-      const cells = [el('span', {}, String(++n)), el('strong', {}, l.title), el('em', {}, l.ready ? `${l.pages}쪽` : '준비 중')];
-      return el('li', {}, l.ready ? el('a', { class: 'r-row', href: lessonUrl(base, l.id) }, ...cells) : el('div', { class: 'r-row' }, ...cells));
-    })))));
+  const list = el('div', { role: 'tabpanel' });
+  const fillList = (known) => {
+    let n = 0;
+    list.replaceChildren(...course.units.map((u) => el('section', { class: 'r-unit' },
+      el('h2', {}, u.title),
+      el('ol', {}, ...u.lessons.map((l) => {
+        const game = l.kind === 'escape', cells = [el('span', {}, game ? '★' : String(++n)), el('strong', {}, l.title), el('em', {}, l.ready ? (game ? '방탈출' : `${l.pages}쪽`) : known ? '준비 중' : '…')];
+        return el('li', {}, l.ready ? el('a', { class: 'r-row', href: lessonUrl(base, l.id) }, ...cells) : el('div', { class: 'r-row' }, ...cells));
+      })))));
+  };
+  const stockUp = async (fb) => { shelf.markReady(course, await shelf.readShelf(fb, course)); fillList(true); };
+  fillList(false);
   const soon = el('div', { class: 'r-empty', role: 'tabpanel', hidden: true }, '문제풀이는 준비 중이에요.');
   const pocket = el('div', { role: 'tabpanel', hidden: true });
   const names = [['수업 자료', list], ...(student ? [['나의 통통 과학 주머니', pocket]] : []), ['문제풀이(준비 중)', soon]];
@@ -1520,14 +1585,17 @@ async function home(box) {
   }, name));
   if (teacher) {
     box.replaceChildren(top(el('span', {}, '교사로 보는 중')), el('div', { class: 'r-tabs', role: 'tablist' }, ...tabs), list, soon);
+    await stockUp(await connect('teacher'));
     return;
   }
   const note = el('p', { class: 'r-msg', role: 'alert' });
   const guarding = acc.guard(course, { leave: (w) => { location.hash = w; location.reload(); }, warn: (text) => { note.textContent = text; } });
+  const stocked = guarding.then((G) => G && stockUp(G.fb)).catch((e) => console.warn(e));
   const fill = async () => {
     pocket.replaceChildren(el('p', { class: 'r-empty' }, '주머니를 여는 중이에요…'));
     try {
       const G = await guarding;
+      await stocked;
       if (G) pocket.replaceChildren(...await (await import('./sheets.js')).pocketList(course, base, G));
     } catch (e) { console.error(e); pocket.replaceChildren(el('p', { class: 'r-empty' }, '주머니를 열지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.')); }
   };
@@ -1544,20 +1612,58 @@ async function home(box) {
 }
 
 // ---------- 시작 ----------
+const loadTitle = () => document.head.append(el('link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Jua&display=swap' }));
 const loadFont = () => document.head.append(el('link', { rel: 'stylesheet', href: new URL('fonts/pretendard.css', import.meta.url).href }));
-async function lesson() {
+// 빈 껍데기 쪽: 로그인을 확인하고, 데이터베이스에서 자료를 받아 이 문서에 심은 다음 차시나 방탈출을 열어요.
+async function shell() {
+  const base = new URL('..', location.href), params = new URLSearchParams(location.search), id = location.pathname.split('/').pop().replace(/\.html$/, '');
+  let lid = null;
+  const cover = (...kids) => { lid?.remove(); lid = kids.length ? el('div', { class: 'r-cover r-first' }, ...kids.filter(Boolean)) : null; if (lid) document.body.append(lid); };
+  const homeLink = () => el('a', { class: 'r-btn', href: base.href }, '첫 화면으로');
+  document.body.replaceChildren();
+  cover('자료를 여는 중이에요…');
+  loadFont(); loadTitle();
+  try {
+    const live = params.get('live'), course = await loadCourse(base), ctx = { base, params, course, lesson: id };
+    const [store, acc] = await Promise.all([import('./material.js'), import('./account.js')]);
+    let role = 'teacher';
+    if (live === 'student') { if (!acc.me(course)?.code) { location.replace(`${base.href}#join`); return; } role = 'student'; } else if (!live) role = await gate(ctx, cover);
+    cover('자료를 받는 중이에요…');
+    const fb = await connect(role);
+    if (role === 'teacher' && !fb.au.currentUser) { cover('교사 조작판에서 로그인하고 열어 주세요.', el('a', { class: 'r-btn r-primary', href: new URL('teacher.html', import.meta.url).href }, '교사 조작판 열기')); return; }
+    let html;
+    try { html = await store.readMaterial(fb, course, id); } catch (e) {
+      if (role !== 'student' || !/permission.denied/i.test(`${e.code} ${e.message}`)) throw e;
+      if (await acc.guard(course, { leave: goHome(base) })) throw e; // 로그인이 풀렸으면 첫 화면으로 가요
+      return;
+    }
+    if (!html) { cover(`${lessonInfo(ctx).title || '이'} 자료는 아직 준비 중이에요.`, homeLink()); return; }
+    const loud = role === 'teacher' && !params.has('panel') && !params.has('card') && !/^(watch|grid)$/.test(live), hash = location.hash;
+    await store.plant(html, { quiet: !loud });
+    if (location.hash !== hash) history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
+    document.body.append(lid);
+    if (window._escape) await (await import('./escape.js')).escapeRoom(ctx); else await lesson(ctx);
+    cover();
+  } catch (e) {
+    console.error(e);
+    cover('화면을 열지 못했어요. 인터넷을 확인해 주세요.', el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => location.reload() }, '다시 열기'), homeLink());
+  }
+}
+
+async function lesson(given) {
   const view = new Viewer();
   const base = new URL('..', location.href);
   const params = new URLSearchParams(location.search);
   const id = location.pathname.split('/').pop().replace(/\.html$/, '');
+  // 작은 화면(따라 보기, 모아 보기)에서는 자료의 유튜브를 틀지 않아요.
+  if (/^(watch|grid)$/.test(params.get('live'))) addEventListener('click', (e) => { if (e.target.closest?.('a.yt')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   // 복습 모드는 차시 목록을 기다리지 않고 첫 장부터 보여 줘요.
-  if (!params.has('live') && !params.has('card')) {
+  if (!given && !params.has('live') && !params.has('card')) {
     view.show(decodeURIComponent(location.hash.slice(1)));
     if (!Object.keys(sessionStorage).some((k) => /^resonance\..+\.me$/.test(k))) view.cover('로그인 화면을 여는 중이에요…');
   }
   try {
-    const course = await loadCourse(base);
-    const ctx = { base, params, course, lesson: id };
+    const ctx = given || { base, params, course: await loadCourse(base), lesson: id };
     const teacherView = { watch: 'watch', grid: 'grid' }[params.get('live')]; // 조작판이 여는 작은 화면
     if (teacherView) await (await import('./work.js'))[teacherView](view, ctx, { fb: await connect('teacher'), roomOf });
     else if (params.has('card')) watchTubes(view), navBar(view, (step) => { const to = view.ahead(step); if (to) view.show(to.id, to.step, to.same ? view.open : ''); }), view.show(0), view.changed();
@@ -1567,17 +1673,15 @@ async function lesson() {
     view.cover('화면을 열지 못했어요. 인터넷을 확인해 주세요.', el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => location.reload() }, '다시 열기'));
   }
   // 느린 기기에서 첫 화면이 늦어지지 않게, 첫 장을 그린 다음에 글꼴을 받아요.
-  requestAnimationFrame(() => setTimeout(loadFont));
+  if (!given) requestAnimationFrame(() => setTimeout(loadFont));
 }
 
 if (document.querySelector('section.slide')) lesson();
+else if (document.querySelector('[data-resonance="lesson"]')) shell();
 else {
   const box = document.querySelector('[data-resonance="course"]');
   if (box) home(box).catch((e) => { console.error(e); box.textContent = '차시 목록을 불러오지 못했어요. 새로 고침해 주세요.'; });
 }
 
-// 제목 글꼴은 첫 화면과 조작판에서만 받아요. 차시 화면은 가볍게 기기 글꼴을 써요.
-if (document.body?.classList.contains('r-page')) {
-  loadFont();
-  document.head.append(el('link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Jua&display=swap' }));
-}
+// 제목 글꼴은 첫 화면, 조작판, 올린 자료에서 받아요.
+if (document.body?.classList.contains('r-page')) { loadFont(); loadTitle(); }

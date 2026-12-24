@@ -8,13 +8,32 @@
 - `work.js`: 판(내 활동지·모둠 판·모둠 자료·발표)을 누가 보고 쓰는지, 따라 보기, 모아 보기
 - `roster.js`: 우리 반 명단(번호는 DB, 이름은 교사 컴퓨터에만)
 - `extras.js`: 타이머·초시계·집중벨, 화면 안 카드(유튜브·웹앱·다른 차시·배부 자료), 영상 장
+- `material.js`: 수업 자료 올리기(조작판의 '자료' 탭)와 로그인한 뒤 받아서 화면에 심기
+- `video.js`: 자료 안 유튜브 함께 보기(소리는 TV만, 학생은 소리 없는 같은 영상)
+- `escape.js`: 중단원 방탈출(모둠 답 맞추기, 이어 하기, 오답 통계)
 - `teacher.html`: 교사 조작판. `teacher-tools.js`는 수업 중 도구(권한·발표·모둠·자료·수업 도구), `teacher-students.js`는 명단·암호와 활동지 글 화면, `xlsx.js`는 엑셀 파일 만들기
 - `firebase-config.js`: 실시간 DB 연결 정보(공개해도 되는 값)
 - `logo.svg`: HI-Science 대표 로고
 - `fonts/`: 기본 글꼴 Pretendard(SIL OFL 1.1)
 - `database.rules.json`: 보안 규칙. 직접 고치지 않고 `tools/make-rules.mjs`를 고친 뒤 `node tools/make-rules.mjs`로 만들어요. 만든 뒤 Firebase 콘솔의 Realtime Database → 규칙에도 똑같이 붙여 넣어요.
 
-## 차시 파일에 꼭 넣을 두 줄
+## 수업 자료를 두는 곳
+
+자료에는 교과서 그림이 있어서 **공개 저장소와 GitHub Pages에 올리지 않아요.** 시험용 파일이나 화면 사진도 마찬가지예요.
+
+- 자료 파일은 실시간 DB의 `materials/과목/차시`에 글자 그대로 들어가요(9.5MB까지). `shelf/과목/차시`에는 이름·크기·장 수·활동지 목록만 있어요. 로그인한 학생과 교사만 읽고, 교사만 써요.
+- 과목 저장소의 `lessons/차시.html`은 모두 똑같은 빈 껍데기예요. 열면 로그인을 확인하고 자료를 받아 그 문서에 바로 심어요(iframe을 쓰지 않아서 유튜브가 출처를 알아봐요).
+- 올리는 곳은 조작판의 '자료' 탭이에요. 파일 이름이 `1-1-01.html`이나 `1-1 방탈출.html`이면 차시를 저절로 찾아요. 같은 차시에 다시 올리면 바뀌고, 학생이 쓴 글은 남아요. 장의 `data-id`와 글칸 이름을 바꾸면 예전에 쓴 글이 새 칸에 안 나와요.
+- `course.json`의 `ready`는 `false` 그대로 둬요. 올린 자료가 있으면 저절로 열려요. 방탈출은 `"kind": "escape"`예요.
+
+## 자료 파일이 지킬 약속
+
+- 소리: `window.SOUND.set(0 모두 / 1 효과음과 목소리만 / 2 끔)`, `SOUND.onmode`. 교사 화면은 켜지고 학생 화면은 꺼진 채 시작해요.
+- 유튜브 단추: `a.yt`에 `data-yt`, `data-s`, `data-e`, `data-len`(영상 전체 초. `data-e`가 있으면 꼭). 재생기는 자료가 `.ytbox`로 띄우고, 엔진은 지켜보며 학생 화면을 맞춰요.
+- 활동지 체크 칸 `.chk`(☐/☑)도 저절로 저장돼요. 차례로 이름을 붙이니, 학생이 쓰기 시작한 뒤에는 앞에 끼워 넣지 않아요.
+- 방탈출: `window._escape`의 `setStudent, getState, setState, finish, setGroup, open, vote`와 이벤트 `escape:answer, open, vote, end`.
+
+## 엔진 두 줄(자료를 저장소에 두는 공개 차시에만)
 
 ```html
 <link rel="stylesheet" href="https://hxeinstein.github.io/resonance-engine/engine.css">
@@ -42,10 +61,10 @@
   - `data-label="그 칸의 질문"`을 적으면 교사 화면과 엑셀에 질문으로 나와요.
   - 수업이 끝난 뒤에도 쓸 활동지는 `section`에 `data-after="true"`를 적어요.
 - 활동지에는 빈칸이 없어도 돼요. 수업 중에는 모든 학생에게 펜과 글상자가 나오고, 학생마다 따로 저장돼요.
-- 유튜브 영상 장은 `<section class="slide" data-type="video" data-youtube="영상 주소" data-id="s05"></section>`만 적으면 돼요. 함께보기 중에는 TV에서만 재생해요.
+- 유튜브 영상 장은 `<section class="slide" data-type="video" data-youtube="영상 주소" data-id="s05"></section>`만 적으면 돼요. 함께보기 중에는 소리가 TV에서만 나고, 학생 화면에는 소리 없는 같은 영상이 나와요.
 - PDF 교재를 장으로 넣을 때는 `tools/pdf-pages.ps1`로 쪽마다 그림을 만들고, 한 쪽을 `section` 하나에 `img`로 넣어요. 쪽 번호를 누르고 숫자를 쓰면 바로 그 장으로 가요.
 - 배경색은 무대 맨 아래까지 칠하고, 내용만 아래 120px을 비워요.
-- 차시 파일을 올린 뒤 과목의 `course.json`에서 그 차시의 `ready`를 `true`로 바꾸면 목록에 열려요. `topic`은 대기 화면에 보이는 학습 주제예요.
+- `course.json`의 `topic`은 대기 화면에 보이는 학습 주제예요.
 
 ## 모둠에 나눠 줄 자료(`handouts`)
 
@@ -69,6 +88,8 @@
 - `sheets/차시/슬라이드/번호/`: `strokes`, `texts`, `blanks/칸 이름`. 학생은 수업 중에 자기 번호에만 쓰고, 수업이 끝나도 지우지 않아요.
 - `pocket/차시`: `{until?, slides: {슬라이드: {title, after}}}`. 수업한 차시의 활동지 목록과 마감 시각이에요. 교사만 써요.
 - `session.last`, `session.ended`: 끝난 수업의 코드와 시각. 끝난 뒤 1분 동안 쓰던 글을 저장할 수 있게 규칙이 봐요.
+- `session.tube`: TV에서 재생 중인 영상의 자리 `{slide, id, kind, t, play, len, n, at}`. `session.tubeAsk`는 조작판이 TV에 부탁하는 일이에요.
+- `escape/차시/`: `state/번호`(이어 하기), `mark/번호`(푼 개수), `log`(답 통계. 모둠 번호만 있고 학생 번호는 없어요), `team/편성/모둠`(접속한 모둠원·낸 답·연 문제). `session.finish`는 교사가 끝낸 것, `session.escView`는 TV에 통계 보이기예요.
 - 명단은 `과목/roster/반`이에요. `count`(마지막 번호. 없으면 20)와 `out/번호`(전출 등으로 빠진 번호)만 저장해요. 빠진 번호는 로그인할 수 없고 모둠에도 안 들어가지만, 써 둔 글은 남아요. 이름은 `roster.js`가 교사 브라우저의 `localStorage`에만 둬요.
 - 판은 모두 같은 모양이에요: `strokes`, `texts`, `blanks`, `marks/strokes·texts`(선생님이 덧쓴 것).
   - 내 활동지 `sheets/차시/슬라이드/번호`, 모둠 판 `groupInk/차시/슬라이드/편성/모둠`, 나눠 준 자료 `handoutInk/배부/모둠/쪽`
@@ -85,17 +106,18 @@
 - 첫 암호는 그 반의 지금 수업 코드나 `open/학번`(교사가 잠깐 연 6자리 번호, 10분)이 있어야 정해져요.
 - `pinset/반/번호`: 암호를 정했는지만 표시해요.
 - 로그인은 이 탭에만 남고(`sessionStorage`), 길어도 2시간이며 쓰는 동안 늘어나요.
-- 자료 보기 로그인은 화면에서만 막아요. 차시 파일은 공개 저장소에 있어요.
+- 수업 자료는 규칙이 막아요. 로그인 시간이 끝나면 다시 받을 수 없어요.
 
 ## 자동 시험
 
 - `node pins.mjs`: 로그인·활동지 보안 규칙(화면 없이 60가지), `node students.mjs`: 학생 로그인부터 주머니·마감·엑셀까지. 준비는 아래와 같아요.
 - `node roster.mjs`: 명단 붙여 넣기, 전출 번호 빼기, 명단에 맞춘 모둠.
 - `node work.mjs`: 활동지 펜·발표·쓰기 권한·따라 보기, `node group.mjs`: 모둠과 자료 나눠 주기, `node extras.mjs`: 자료 카드·수업 도구. 서로 함께 돌려도 돼요.
+- `node material.mjs`: 올린 자료 시험. 진짜 자료 폴더를 `MATERIALS`에 넣어요(저장소 밖에 둬요). `ONLY=1-1-01`, `1-1-02`, `tube`, `escape,store`로 나눠 두 개씩 함께 돌릴 수 있어요. 유튜브는 가짜 재생기로 시험하니, 올린 뒤에는 실제 사이트에서 한 번 눈으로 봐요.
 - `node crowd.mjs`: 31명 접속, `node slow.mjs`: CPU 6배 느린 태블릿. 시간을 재니까 하나씩만 돌려요.
 - 실제 사이트에서 바깥 사람이 막히는지는 `node live-rules.mjs`로 봐요.
 
 
-`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 켜고 `node run.mjs`(1단계), `node class.mjs`(대기 화면·함께보기·여백·펜 도구·판서 장), `node focus.mjs`(집중 표시·움직이는 자료), `node fold.mjs`(도구 막대 숨기기·학생 칸 접기), `node zoom.mjs`(확대)와 `node strip.mjs`(슬라이드 목록. 둘 다 옆 폴더 `resonance-sci1`의 진짜 차시로 해요)를 하나씩 실행해요. 크롬이 설치돼 있어야 해요.
+`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 켜고 `node run.mjs`(1단계), `node class.mjs`(대기 화면·함께보기·여백·펜 도구·판서 장), `node focus.mjs`(집중 표시·움직이는 자료), `node fold.mjs`(도구 막대 숨기기·학생 칸 접기), `node zoom.mjs`(확대)와 `node strip.mjs`(슬라이드 목록. 둘 다 `LESSON`에 넣은 차시 파일로 해요. 저장소 밖에 둬요)를 하나씩 실행해요. 크롬이 설치돼 있어야 해요.
 
 `node first-screen.mjs`는 차시 첫 화면이 뜨는 시간만 재요(에뮬레이터 필요 없음). PC가 바쁘면 값이 크게 흔들려서, `node first-cost.mjs`로 실제 계산 시간도 함께 봐요. 확대·옮기기 속도는 `node zoom-speed.mjs`로 재요. 앞의 세 시험은 `lesson-small.html`(4장)로 해요.

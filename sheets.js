@@ -4,19 +4,24 @@ import { el, allLessons } from './engine.js';
 
 const LONG = 2000;
 const field = (n) => /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName);
-const tick = (n) => n.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(n.type);
+const mark = (n) => n.classList.contains('chk'); // 자료의 ☐/☑ 칸
+const tick = (n) => mark(n) || (n.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(n.type));
+// ☐/☑ 칸에 이름이 없으면 차례대로 붙여서 함께 저장해요.
+const named = (slide) => { slide.querySelectorAll('.chk:not([data-blank])').forEach((n, i) => { n.dataset.blank = `${slide.dataset.id}-chk${i + 1}`; n.dataset.label ||= `${(n.closest('td, li, p')?.textContent || '').replace(/[☐☑\s]+/g, ' ').trim().slice(0, 60)} ✔`; }); return slide; };
 // 활동지에서 학생이 쓰는 칸. 이름은 슬라이드 id로 시작해야 해요. 눌러서 답을 여는 칸(.box)은 빼요.
-export const cells = (slide) => (slide.dataset.type !== 'sheet' ? [] : [...slide.querySelectorAll('[data-blank]')].filter((n) => {
+export const cells = (slide) => (slide.dataset.type !== 'sheet' ? [] : [...named(slide).querySelectorAll('[data-blank]')].filter((n) => {
   const id = n.dataset.blank;
   return /^[\w-]+$/.test(id) && id.startsWith(`${slide.dataset.id}-`) && !n.closest('.box') && (field(n) || ![...n.children].some((c) => c.tagName !== 'BR'));
 }));
-const read = (n) => (tick(n) ? (n.checked ? '1' : '') : (field(n) ? n.value : n.innerText.replace(/\n$/, '')));
+const read = (n) => (mark(n) ? (n.textContent.includes('☑') ? '1' : '') : tick(n) ? (n.checked ? '1' : '') : (field(n) ? n.value : n.innerText.replace(/\n$/, '')));
 const show = (n, v) => {
-  if (tick(n)) n.checked = v === '1';
+  if (mark(n)) n.textContent = v === '1' ? '☑' : '☐';
+  else if (tick(n)) n.checked = v === '1';
   else if (field(n)) n.value = v;
   else if (n.innerText !== v) n.textContent = v;
 };
 const lock = (n, on) => {
+  if (mark(n)) { n.inert = on; return; }
   if (field(n)) { n.disabled = on; return; }
   if (on) n.setAttribute('contenteditable', 'false');
   else { n.setAttribute('contenteditable', 'plaintext-only'); if (!n.isContentEditable) n.setAttribute('contenteditable', 'true'); }
@@ -48,7 +53,7 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
     badge.className = `r-save ${word[0]}`;
     if (badge.textContent !== word[1]) badge.textContent = word[1];
   };
-  const arm = () => { for (const c of list) { const on = c.loaded && !!board(c.slide)?.write; if (c.on !== on) { c.on = on; lock(c.node, !on); } } paint(); };
+  const arm = () => { for (const c of list) { if (!saving && mark(c.node)) continue; const on = c.loaded && !!board(c.slide)?.write; if (c.on !== on) { c.on = on; lock(c.node, !on); } } paint(); };
 
   const save = async (c) => {
     clearTimeout(c.timer); c.timer = 0; c.since = 0;
@@ -78,7 +83,8 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
     paint();
   };
   for (const c of list) {
-    lock(c.node, true);
+    if (saving || !mark(c.node)) lock(c.node, true); // 선생님은 ☐ 칸을 설명하면서 눌러 볼 수 있어요
+    if (mark(c.node)) c.node.addEventListener('click', () => typed(c));
     // 라디오 단추는 하나를 고르면 같은 묶음의 다른 단추가 꺼져서, 묶음을 모두 저장해요.
     c.node.addEventListener('input', () => { for (const x of c.node.type === 'radio' && c.node.name ? list.filter((o) => o.node.name === c.node.name) : [c]) typed(x); });
     c.node.addEventListener('blur', () => { if (c.dirty) save(c); else if (c.loaded) show(c.node, c.saved); });
@@ -179,19 +185,23 @@ export async function pocketList(course, base, G) {
 }
 
 // ---------- 차시 파일에서 활동지 찾기(교사 화면) ----------
+export const sheetsOf = (doc) => [...doc.querySelectorAll('section.slide[data-type="sheet"]')].map((s) => ({
+  id: s.dataset.id,
+  title: (s.querySelector('h1, h2, h3')?.textContent || '활동지').replace(/\s+/g, ' ').trim().slice(0, 200),
+  after: s.dataset.after === 'true',
+  cells: cells(s).map((n, i) => ({ id: n.dataset.blank, tick: tick(n), label: n.dataset.label || n.getAttribute('aria-label') || `${i + 1}번째 칸${n.dataset.hint ? ` (${n.dataset.hint})` : ''}` })),
+}));
 const read1 = new Map();
-export function lessonSheets(base, id) {
+// 올린 자료는 올릴 때 적어 둔 활동지 목록(shelf)을 써서, 자료 전체를 다시 받지 않아요.
+export async function lessonSheets(base, id, course) {
+  const l = course && allLessons(course).find((x) => x.id === id);
+  if (l?.info) return JSON.parse(l.info.sheets || '[]');
+  if (l && !l.ready) return [];
   if (!read1.has(id)) {
     read1.set(id, (async () => {
       const res = await fetch(new URL(`lessons/${id}.html`, base), { cache: 'no-cache' });
       if (!res.ok) throw new Error(`${id} 차시 파일을 읽지 못했어요`);
-      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-      return [...doc.querySelectorAll('section.slide[data-type="sheet"]')].map((s) => ({
-        id: s.dataset.id,
-        title: (s.querySelector('h1, h2, h3')?.textContent || '활동지').replace(/\s+/g, ' ').trim().slice(0, 200),
-        after: s.dataset.after === 'true',
-        cells: cells(s).map((n, i) => ({ id: n.dataset.blank, tick: tick(n), label: n.dataset.label || n.getAttribute('aria-label') || `${i + 1}번째 칸${n.dataset.hint ? ` (${n.dataset.hint})` : ''}` })),
-      }));
+      return sheetsOf(new DOMParser().parseFromString(await res.text(), 'text/html'));
     })().catch((e) => { read1.delete(id); throw e; }));
   }
   return read1.get(id);

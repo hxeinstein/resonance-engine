@@ -2,6 +2,7 @@
 // 교사 조작판이 session에 적으면 발표 화면과 학생 화면이 여기서 그려요.
 import { el, lessonUrl } from './engine.js';
 import { leafPages } from './work.js';
+import { tubeTV, tubePanel, tubeStudent } from './video.js';
 
 export const youtubeId = (url) => /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/.exec(url)?.[1] || '';
 const player = (id) => el('iframe', {
@@ -26,7 +27,7 @@ export function tubes(view, plays, word = '선생님 화면에서 재생 중') {
   const update = () => {
     const slide = view.slide;
     if (on && on.slide !== slide) { on.node.remove(); for (const v of on.slide.querySelectorAll('video')) v.pause(); on = null; }
-    if (slide?.dataset.type !== 'video') return;
+    if (slide?.dataset.type !== 'video' || slide.querySelector('a.yt')) return; // 자료 안의 단추로 재생하는 장은 그대로 보여요
     const play = plays(), raw = slide.dataset.youtube, id = raw && (youtubeId(raw) || (/^[\w-]{11}$/.test(raw) ? raw : ''));
     if (on?.play === play) return;
     on?.node.remove();
@@ -105,6 +106,9 @@ export function classAids(view, ctx, { fb, at, teacher = false, quiet = false, p
   };
   setInterval(tick, 250);
   const plays = () => (teacher ? !quiet : session?.together === false && !session?.spotlight);
+  // 함께 보는 영상(video.js). 방탈출에는 장이 없어서 쓰지 않아요.
+  const time = { now: () => Date.now() + offset, stamp: () => fb.db.serverTimestamp() };
+  const share = !view.pages ? () => {} : teacher ? (quiet ? tubePanel(view, { push }) : tubeTV(view, { push, clock: time })) : tubeStudent(view, { clock: time });
   const tube = tubes(view, plays, teacher ? '영상은 발표 화면에서 재생해요' : '선생님 화면에서 재생 중');
   const draw = () => {
     const box = session?.cardBox?.split(',').map(Number), next = item && session?.live && !session.wait ? JSON.stringify([id, item, item.kind === 'youtube' && plays()]) : '';
@@ -127,6 +131,7 @@ export function classAids(view, ctx, { fb, at, teacher = false, quiet = false, p
         if (id) stop = fb.db.onValue(at(`extras/${ctx.lesson}/${id}`), (x) => { item = x.val(); draw(); }, () => {});
       }
       draw();
+      share(s, plays());
       const ring = !teacher && !!s?.live && !!s.bell;
       if (ring === !!bell) return;
       if (ring) { document.activeElement?.blur?.(); bell = el('div', { class: 'r-bell', role: 'alert' }, el('b', {}, '선생님을 보세요')); view.root.append(bell); } else { bell.remove(); bell = null; }

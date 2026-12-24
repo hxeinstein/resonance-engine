@@ -48,12 +48,13 @@ async function context(options = {}) {
     if (p.endsWith('/firebase-config.js')) return route.fulfill({ contentType: TYPES['.js'], body: config });
     let file = path.join(ROOT, p.endsWith('/') ? `${p}index.html` : p);
     if (p.includes('/handouts/test-')) file = path.join(HERE, 'handouts', p.split('/').pop()); // 시험용 배부 자료
-    if (!existsSync(file) && p.endsWith('1-1-02.html')) file = path.join(HERE, 'lesson-small.html'); // 차시 바꾸기 시험용
+    const shells = !!process.env.SHELL_PAGES; // 올린 자료 시험(material.mjs)은 진짜 껍데기 쪽을 써요
+    if (!shells && p.endsWith('/lessons/1-1-02.html')) file = path.join(HERE, 'lesson-small.html'); // 차시 바꾸기 시험용
     // 시험은 4장짜리 작은 차시로 해요. 진짜 차시로 할 때는 LESSON에 경로를 넣어요(zoom.mjs).
-    if (p.endsWith('/lessons/1-1-01.html')) file = process.env.LESSON || path.join(HERE, 'lesson-small.html');
+    if (!shells && p.endsWith('/lessons/1-1-01.html')) file = process.env.LESSON || path.join(HERE, 'lesson-small.html');
     if (!existsSync(file)) return route.fulfill({ status: 404, body: '' });
     let body = await readFile(file);
-    if (p.endsWith('/course.json')) body = String(body).replace('"18~21", "ready": false', '"18~21", "ready": true').replace('"handouts": []', `"handouts": ${JSON.stringify(HANDOUTS)}`);
+    if (p.endsWith('/course.json')) body = (shells ? String(body) : String(body).replace(/("(?:14~17|18~21)", "ready": )false/g, '$1true')).replace('"handouts": []', `"handouts": ${JSON.stringify(HANDOUTS)}`);
     return route.fulfill({ contentType: `${TYPES[path.extname(file)] || 'application/octet-stream'}; charset=utf-8`, body });
   });
   c.setDefaultTimeout(12000);
@@ -124,7 +125,8 @@ async function endClass(tv) {
 // 학생 로그인. 암호를 안 정한 번호면 수업 코드(없으면 선생님이 연 일회용 번호)로 정해요.
 const PIN = '5937', HOME = `${SITE}/resonance-sci1/`;
 const sidOf = (cls, num) => `1${cls}${String(num).padStart(2, '0')}`;
-async function login(page, num, { cls = klass, code, pin = PIN } = {}) {
+async function login(page, num, { cls = klass, code, pin = PIN, again = 0 } = {}) {
+  if (again > 5) throw new Error(num + '번이 로그인하지 못해요. 반 인원수 안의 번호인지 확인해요.');
   if (page.url() !== HOME) await page.goto(HOME);
   await page.locator('.r-login, .r-tabs').first().waitFor();
   if (await page.locator('.r-tabs').count()) return;
@@ -145,7 +147,7 @@ async function login(page, num, { cls = klass, code, pin = PIN } = {}) {
   }
   const lost = page.getByText('지금 수업 코드가 아니거나'); // 두 기기가 같은 번호를 동시에 처음 정하면 하나는 거절돼요
   await Promise.race([page.waitForURL(/live=student/), page.locator('.r-tabs').waitFor(), lost.waitFor()]);
-  if (await lost.count()) { await page.goto('about:blank'); return login(page, num, { cls, code, pin }); }
+  if (await lost.count()) { await page.goto('about:blank'); return login(page, num, { cls, code, pin, again: again + 1 }); }
 }
 async function typeCode(page, code) {
   await page.getByRole('button', { name: '수업 들어가기' }).click();

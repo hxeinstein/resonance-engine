@@ -120,12 +120,13 @@
 import { el, LOGO, connect, loadCourse, allLessons } from './engine.js';
 import { pinsView, worksView, stock } from './teacher-students.js';
 import { classTools } from './teacher-tools.js';
+import { shelfView, readShelf, markReady } from './material.js';
 import { SEATS, rosterOf, watchRoster } from './roster.js';
 
 const CLASSES = 8;
 const AWAY = 5000; // 다른 앱·탭으로 간 지 이만큼(ms) 지나면 빨간 표시
 // 장이나 차시가 바뀌면 끝나는 것들
-const SLIDE_BOUND = ['showCode', 'anim', 'view', 'step', 'open', 'spotlight', 'spotBy', 'spotPage', 'allWrite', 'mode'];
+const SLIDE_BOUND = ['showCode', 'anim', 'view', 'step', 'open', 'spotlight', 'spotBy', 'spotPage', 'allWrite', 'mode', 'tube', 'tubeAsk', 'finish', 'escView'];
 const app = document.getElementById('app');
 // 과목 주소: teacher.html?course=resonance-sci1 (같은 사이트의 폴더 이름만 받아요)
 const folder = new URLSearchParams(location.search).get('course') || 'resonance-sci1';
@@ -160,6 +161,7 @@ async function check(user) {
     return;
   }
   denied = false;
+  markReady(course, await readShelf(fb, course));
   // 이 브라우저에서는 학생 첫 화면과 차시도 학번 없이 볼 수 있어요(account.js의 isTeacher).
   try { localStorage.setItem('resonance.teacher', '1'); } catch { /* 저장이 막힌 브라우저 */ }
   panel(user);
@@ -167,7 +169,8 @@ async function check(user) {
 
 function panel(user) {
   const room = (c, p = '') => fb.at(`${course.id}/classes/${c}${p && `/${p}`}`);
-  const lessons = allLessons(course).filter((l) => l.ready);
+  let lessons = [];
+  const lessonName = (l) => (l.kind === 'escape' ? `★ ${l.title}` : `${l.id} ${l.title}`);
   let cls = null, session = null, progress = {}, stops = [], wanted = null;
 
   const msg = el('p', { class: 'r-msg', role: 'alert' });
@@ -180,11 +183,17 @@ function panel(user) {
     wanted = lessonPick.value;
     if (session?.live) await fb.db.update(room(cls), { 'session/lesson': wanted, 'session/slide': progress[wanted]?.lastSlide ?? null, permissions: null, ...Object.fromEntries(SLIDE_BOUND.concat('groupSet', 'groupAt', 'handout', 'allPage', 'card', 'cardBox').map((k) => [`session/${k}`, null])) });
     if (session?.live) await fill(cls, wanted);
-  }) }, ...lessons.map((l) => el('option', { value: l.id }, `${l.id} ${l.title}`)));
+  }) });
+  const listLessons = () => {
+    lessons = allLessons(course).filter((l) => l.ready);
+    lessonPick.replaceChildren(...lessons.map((l) => el('option', { value: l.id }, lessonName(l))));
+    start.disabled = !lessons.length;
+  };
   // 학생 주머니에 이 차시의 활동지를 넣어요. 차시 파일을 못 읽어도 수업은 그대로 진행해요.
   const fill = (c, lesson) => stock(fb, course, base, c, lesson).catch((e) => { console.error(e); msg.textContent = '이 차시의 활동지를 학생 주머니에 넣지 못했어요. 활동지 글 화면에서 새로 고침해 주세요.'; });
   const last = el('p', { class: 't-last' });
   const start = el('button', { class: 'r-btn r-primary', type: 'button', onclick: guard(begin) }, '수업 시작');
+  listLessons();
   const before = el('section', { hidden: true }, el('h2', {}, '차시'), lessonPick, last, el('div', { class: 't-row' }, start));
 
   // 수업 공지는 대기 화면에, 명단은 접속·미접속 번호와 모둠 나누기에 써요.
@@ -267,9 +276,12 @@ function panel(user) {
     other?.stop(); other = null;
     [...nav.children].forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
     main.hidden = i > 0; holder.hidden = !i;
-    if (i) { other = i === 1 ? pinsView(fb, course, c) : worksView(fb, course, base, c); holder.replaceChildren(other.node); } else { holder.replaceChildren(); tools.drawNames(); }
+    if (i) { other = i === 1 ? pinsView(fb, course, c) : i === 2 ? worksView(fb, course, base, c) : shelfView(fb, course, base); holder.replaceChildren(other.node); } else { holder.replaceChildren(); tools.drawNames(); }
   };
-  const nav = el('nav', { class: 't-nav', 'aria-label': '조작판 화면' }, ...['수업', '명단·암호', '활동지 글'].map((name, i) => el('button', { type: 'button', 'aria-pressed': String(!i), onclick: () => go(i) }, name)));
+  const nav = el('nav', { class: 't-nav', 'aria-label': '조작판 화면' }, ...['수업', '명단·암호', '활동지 글', '자료'].map((name, i) => el('button', { type: 'button', 'aria-pressed': String(!i), onclick: () => go(i) }, name)));
+  // 자료를 올리거나 내리면 차시 목록이 바로 바뀌어요.
+  panel.shelf?.();
+  panel.shelf = fb.db.onValue(fb.at(`shelf/${course.id}`), (s) => { markReady(course, s.val()); listLessons(); tools.restock(); draw(); });
   app.replaceChildren(
     el('header', { class: 't-top' }, brand(), nav, el('div', { class: 't-user' }, el('span', {}, user.email || '교사'), el('a', { class: 'r-btn', href: base.href }, '학생 첫 화면'), el('button', { class: 'r-btn', type: 'button', onclick: () => { localStorage.removeItem('resonance.teacher'); fb.auth.signOut(fb.au); } }, '로그아웃'))),
     main, holder);
@@ -304,7 +316,7 @@ function panel(user) {
     [...classes.children].forEach((b, i) => { b.disabled = live && i + 1 !== cls; });
     lessonPick.value = wanted || session?.lesson || lessons[0]?.id;
     const known = lessons.find((l) => l.id === session?.lesson);
-    last.textContent = known ? `지난 수업: ${known.id} ${known.title}` : '아직 수업한 기록이 없어요.';
+    last.textContent = known ? `지난 수업: ${lessonName(known)}` : !lessons.length ? "먼저 위쪽 '자료'에서 수업 자료를 올려 주세요." : '아직 수업한 기록이 없어요.';
     if (!live) { calm(); tools.draw(); screen.querySelector('iframe')?.remove(); return; }
     code.textContent = session.code;
     if (document.activeElement !== notice) notice.value = session.notice || '';

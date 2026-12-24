@@ -2,7 +2,7 @@
 // 실행: node strip.mjs   (준비는 run.mjs와 같아요)
 import { check, sleep, context, current, panel, startClass, endClass, login, join, draw, path, HERE, SITE, finish, mkdir } from './setup.mjs';
 
-process.env.LESSON ||= path.join(HERE, '../../resonance-sci1/lessons/1-1-01.html');
+process.env.LESSON ||= path.join(HERE, '../../시험자료/1-1-01-old.html');
 await mkdir(path.join(HERE, 'shots'), { recursive: true });
 const shot = (p, name) => p.screenshot({ path: path.join(HERE, `shots/${name}.png`) });
 const until = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(50); } return false; };
@@ -24,8 +24,8 @@ const shapes = { '태블릿 1280×800': [1280, 800], 'TV 1920×1080': [1920, 108
 const pages = {};
 await Promise.all(Object.entries(shapes).map(async ([name, [width, height]]) => {
   const p = pages[name] = await (await context({ hasTouch: true, isMobile: width < 1900, viewport: { width, height } })).newPage();
-  await login(p, 20 + Object.keys(shapes).indexOf(name));
-  await p.goto(`${url}#s05`); await ready(p, 's05'); await p.evaluate(() => document.fonts.ready); await sleep(300);
+  await login(p, 11 + Object.keys(shapes).indexOf(name));
+  await p.goto(`${url}#s05`); await ready(p, 's05'); await p.getByRole('button', { name: '우리 반 필기' }).waitFor(); await p.evaluate(() => document.fonts.ready); await sleep(300);
   const a = await box(p); await openList(p); await sleep(600); const b = await box(p);
   check('목록', `${name}: 가로 한 줄이고 슬라이드 전체가 목록 위에 보임`, b.rows === 1 && b.count === 19 && whole(b), `슬라이드 폭 ${Math.round(a.stage.w)} → ${Math.round(b.stage.w)} (${Math.round(b.stage.w / a.stage.w * 100)}%), 목록 높이 ${Math.round(b.strip.b - b.strip.t)}px`);
   check('목록', `${name}: 단추 막대는 같은 자리·크기`, Math.abs(a.bar.t - b.bar.t) < 1 && Math.abs(a.bar.w - b.bar.w) < 1, `${Math.round(a.bar.t)}·${Math.round(a.bar.w)} → ${Math.round(b.bar.t)}·${Math.round(b.bar.w)}`);
@@ -92,7 +92,7 @@ check('닫기', '▼를 누르면 닫히고 슬라이드가 원래 크기로', !
 
 // 느린 기기: 처음 여는 순간
 const slow = await (await context({ hasTouch: true, isMobile: true, viewport: { width: 1280, height: 800 } })).newPage();
-await login(slow, 25);
+await login(slow, 19);
 await slow.goto(`${url}#s01`); await ready(slow, 's01'); await sleep(1200);
 const brake = await slow.context().newCDPSession(slow); await brake.send('Emulation.setCPUThrottlingRate', { rate: 6 });
 await slow.evaluate(() => { window.__f = []; let l = performance.now(); const t = (n) => { window.__f.push(n - l); l = n; requestAnimationFrame(t); }; requestAnimationFrame(t); });

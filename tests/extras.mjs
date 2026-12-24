@@ -15,7 +15,7 @@ const until = async (fn, ms = 6000) => { const t = Date.now(); while (Date.now()
 const tool = (p, name) => p.getByRole('button', { name, exact: true });
 // 바깥 사이트는 시험용 답으로 대신해요.
 const fake = async (c) => {
-  await c.route('https://www.youtube-nocookie.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>영상</title><body style="background:#222;color:#fff">영상' }));
+  await c.route(/^https:\/\/www\.youtube(-nocookie)?\.com\//, (r) => r.fulfill({ contentType: 'text/html', body: '<title>영상</title><body style="background:#222;color:#fff">영상' }));
   await c.route('https://app.example.com/**', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<title>웹앱</title><button onclick="this.textContent=\'눌림\'">누르기</button>' }));
 };
 await fake(tc);
@@ -31,12 +31,13 @@ await tv.getByRole('button', { name: '수업 화면 보기' }).click(); await un
 // ---------- 영상 장 ----------
 await tv.keyboard.press('ArrowRight');
 for (let i = 0; i < 8 && (await current(tv)) !== 's02'; i++) { await sleep(200); if ((await current(tv)) !== 's02') await tv.keyboard.press('ArrowRight'); }
-check('영상', '함께보기 중에는 TV에서만 재생기가 나옴', await until(async () => (await tv.locator('.r-tube iframe').count()) === 1 && (await a.locator('.r-tube').innerText()).includes('선생님 화면에서 재생 중')) && (await a.locator('iframe').count()) === 0);
+const muted = async (box) => { const all = await a.locator(`${box} iframe`).evaluateAll((l) => l.map((f) => f.src)); return all.length === 1 && all[0].includes('mute=1'); };
+check('영상', '함께보기 중에는 TV에서 재생되고 학생 화면은 소리 없는 영상', await until(async () => (await tv.locator('.r-tube iframe').count()) === 1 && await muted('.r-tube')));
 check('영상', '조작판 안 작은 화면에서는 재생하지 않음', (await panel.frameLocator('.t-screen > iframe').locator('.r-tube iframe').count()) === 0);
 await db(`${R}/session/together`, 'PUT', false);
 check('영상', '함께보기를 끄면 학생이 각자 재생', await until(async () => (await a.locator('.r-tube iframe').count()) === 1));
 await db(`${R}/session/together`, 'DELETE');
-check('영상', '다시 켜면 학생 영상이 멈추고 닫힘', await until(async () => (await a.locator('.r-tube iframe').count()) === 0));
+check('영상', '다시 켜면 학생 영상은 닫히고 소리 없는 영상으로 바뀜', await until(() => muted('.r-tube')));
 await tv.keyboard.press('ArrowRight');
 check('영상', '다른 장으로 가면 TV 영상도 닫힘', await until(async () => (await current(tv)) === 's03' && (await tv.locator('.r-tube iframe').count()) === 0));
 
@@ -66,7 +67,7 @@ check('카드', '옮겨도 하던 것이 그대로', (await app(a).innerText()) 
 await item('물질 실험').getByRole('button', { name: '새 창 단추로 바꾸기' }).click();
 check('카드', '안 열리는 사이트는 새 창 단추로', await until(async () => { const l = a.locator('.r-window a.r-btn'); return (await l.getAttribute('href')) === 'https://app.example.com/sim' && (await l.getAttribute('rel')).includes('noopener'); }));
 await item('별 영상').getByRole('button', { name: '띄우기', exact: true }).click();
-check('카드', '유튜브 카드도 TV에서만 재생', await until(async () => (await tv.locator('.r-window iframe').count()) === 1 && (await a.locator('.r-window').innerText()).includes('선생님 화면에서 재생 중') && (await a.locator('.r-window iframe').count()) === 0)); await shot(a, 'card-tube');
+check('카드', '유튜브 카드도 소리는 TV에서만', await until(async () => (await tv.locator('.r-window iframe').count()) === 1 && await muted('.r-window'))); await shot(a, 'card-tube');
 await item('암석 자료').getByRole('button', { name: '띄우기', exact: true }).click();
 check('카드', '배부 자료 카드는 각자 쪽을 넘김', await until(async () => (await a.locator('.r-window img').getAttribute('src')).includes('a1.svg')));
 await a.locator('.r-window').getByLabel('다음 쪽').click();

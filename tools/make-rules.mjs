@@ -207,10 +207,47 @@ const subject = {
           },
         },
       },
+      // 방탈출: 이어 하기 기록(본인만), 진행 숫자, 낸 답(모둠 번호만), 비밀 창고의 모둠 답 나누기
+      escape: {
+        $lesson: {
+          state: { $num: { '.read': MINE, '.write': MINE, ...text(100000) } },
+          mark: { $num: { '.write': MINE, done: number(0, 200), bonus: number(0, 50), end: { '.validate': 'newData.isBoolean()' }, $other: no } },
+          log: {
+            $row: {
+              '.write': `${IN} && ${LIVE} && !data.exists() && newData.exists()`,
+              '.validate': "newData.hasChildren(['q', 'ok', 'wrong', 'g', 'at'])",
+              q: text(20), ok: { '.validate': 'newData.isBoolean()' }, wrong: text(2000), g: number(0, 30), at: { '.validate': 'newData.val() === now' }, $other: no,
+            },
+          },
+          team: {
+            $set: {
+              $group: {
+                '.read': TEAM('$set'),
+                in: { $num: { $uid: { '.write': `auth != null && auth.uid === $uid && (!newData.exists() || (${TEAM('$set')} && $num === ${NUM} && ${LIVE}))`, ...only } } },
+                votes: { $num: { '.write': `${TEAM('$set')} && $num === ${NUM} && (!newData.exists() || (${LIVE}))`, $q: { a: text(100), n: number(0, 9e15), $other: no } } },
+                solved: { $q: { '.write': `${TEAM('$set')} && ${LIVE} && !data.exists() && newData.exists()`, ...text(100) } },
+                open: { '.write': `${TEAM('$set')} && ${LIVE} && newData.child('by').val() === ${NUM}`, id: text(20), by: text(4), n: number(0, 9e15), $other: no },
+                $other: no,
+              },
+            },
+          },
+          $other: no,
+        },
+      },
     },
   },
   roster: { $cls: { count: { '.validate': 'newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0' }, out: { $num: { '.validate': "$num.matches(/^([1-9]|[12][0-9]|30)$/) && newData.val() === true" } }, $other: no } }, // out: 전출 등으로 빠진 번호. 이름은 저장하지 않아요
 };
 
-await writeFile(new URL('../database.rules.json', import.meta.url), `${JSON.stringify({ rules: { pins, $subject: subject } }, null, 2)}\n`);
+// ---------- 수업 자료 ----------
+// 교과서 그림이 들어 있어서, 로그인한 학생과 교사만 받을 수 있어요. 올리고 내리는 것은 교사만 해요.
+const READER = `(${TEACHER}) || (auth != null && ${later("root.child('pins/' + $course + '/signin/' + auth.uid + '/until')")})`;
+const ID = "$lesson.matches(/^[0-9a-z-]+$/)";
+const materials = { $course: { $lesson: { '.read': READER, '.write': TEACHER, '.validate': `${ID} && newData.isString() && newData.val().length <= 9600000` } } };
+const shelf = { $course: { '.read': READER, '.write': TEACHER, $lesson: {
+  '.validate': `${ID} && newData.hasChildren(['name', 'size', 'kind', 'at'])`,
+  name: text(100), size: number(1, 4e7), kind: { '.validate': "newData.val() === 'lesson' || newData.val() === 'escape'" }, pages: number(0, 500), sheets: text(100000), at: { '.validate': 'newData.isNumber()' }, $other: no,
+} } };
+
+await writeFile(new URL('../database.rules.json', import.meta.url), `${JSON.stringify({ rules: { pins, materials, shelf, $subject: subject } }, null, 2)}\n`);
 console.log('database.rules.json을 만들었어요');

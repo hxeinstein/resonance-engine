@@ -24,7 +24,7 @@ export function classPicker(pick) {
 
 // 수업을 시작하거나 차시를 바꿀 때, 그 차시의 활동지 목록을 학생 주머니에 넣어요. 마감 시각은 건드리지 않아요.
 export async function stock(fb, course, base, c, lesson) {
-  const sheets = await lessonSheets(base, lesson);
+  const sheets = await lessonSheets(base, lesson, course);
   if (sheets.length) await fb.db.set(fb.at(`${course.id}/classes/${c}/pocket/${lesson}/slides`), Object.fromEntries(sheets.map((s) => [s.id, { title: s.title, after: s.after }])));
 }
 
@@ -167,7 +167,7 @@ export function worksView(fb, course, base, first) {
     const pk = p.val() || {};
     await Promise.all(ids(d, pk).map(async (id) => {
       let list = [];
-      try { list = (await lessonSheets(base, id)).map((x) => ({ ...x, cells: [...x.cells] })); } catch (e) { console.warn(e); }
+      try { list = (await lessonSheets(base, id, course)).map((x) => ({ ...x, cells: [...x.cells] })); } catch (e) { console.warn(e); }
       for (const [k, t] of Object.entries(teams[id] || {}).sort((a, b) => a[1].made - b[1].made)) {
         if (!d[id]?.[k]) continue;
         const from = list.find((x) => x.id === t.of);
@@ -250,7 +250,8 @@ export function worksView(fb, course, base, first) {
   function draw() {
     if (!cls) return;
     const tabs = [['lesson', '차시별로 보기'], ['one', '학생 한 명 보기']].map(([k, name]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), onclick: () => { tab = k; draw(); } }, name));
-    body.replaceChildren(el('div', { class: 'r-tabs', role: 'tablist' }, ...tabs, el('span', { class: 't-gap' }), button('새로 고침', guard(() => { forgetSheets(); return fetchAll(); })), button(`${cls}반 전체 엑셀 받기`, save(rows(cls, now()), `${cls}반 활동지 글`))), ...(tab === 'one' ? byStudent() : byLesson()));
+    const games = lessons.filter((l) => l.kind === 'escape' && l.ready).map((l) => el('a', { class: 'r-btn', target: '_blank', href: new URL(`lessons/${l.id}.html?live=grid&class=${cls}&past=1`, base).href }, `${l.title} 오답 통계`));
+    body.replaceChildren(...(games.length ? [el('div', { class: 't-tools' }, ...games)] : []), el('div', { class: 'r-tabs', role: 'tablist' }, ...tabs, el('span', { class: 't-gap' }), button('새로 고침', guard(() => { forgetSheets(); return fetchAll(); })), button(`${cls}반 전체 엑셀 받기`, save(rows(cls, now()), `${cls}반 활동지 글`))), ...(tab === 'one' ? byStudent() : byLesson()));
   }
   async function fetchAll() {
     const mine = ++turn, c = cls;
@@ -293,7 +294,7 @@ export function worksView(fb, course, base, first) {
 
 async function clearYear(fb, course) {
   const changes = {};
-  for (let c = 1; c <= CLASSES; c++) for (const k of ['sheets', 'pocket', 'members', 'permissions', 'groupSets', 'groupInk', 'handouts', 'handoutInk', 'handoutAt']) changes[`${course.id}/classes/${c}/${k}`] = null;
+  for (let c = 1; c <= CLASSES; c++) for (const k of ['sheets', 'pocket', 'members', 'permissions', 'groupSets', 'groupInk', 'handouts', 'handoutInk', 'handoutAt', 'escape']) changes[`${course.id}/classes/${c}/${k}`] = null;
   for (let c = 1; c <= CLASSES; c++) {
     const ink = await fb.db.get(fb.at(`${course.id}/classes/${c}/ink`));
     ink.forEach((l) => { l.forEach((s) => {
