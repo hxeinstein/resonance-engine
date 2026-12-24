@@ -1,7 +1,7 @@
 // 올린 자료 시험: 자료 올리기 → 로그인 뒤 받기 → 교사·학생 화면 맞추기 → 유튜브 → 방탈출 모둠.
 // 진짜 자료로만 해요. 자료는 이 저장소에 두지 않아요: MATERIALS=폴더 (안에 1-1-01.html, 1-1-02.html, 1-1 방탈출.html)
 process.env.SHELL_PAGES = '1';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 const { path, SITE, check, sleep, db, context, tc, panel, startClass, endClass, login, join, HOME, finish } = await import('./setup.mjs');
 const DIR = process.env.MATERIALS || 'G:/내 드라이브/수업자료/통합과학1';
 if (!existsSync(DIR)) { console.log('자료 폴더가 없어서 건너뛰어요. MATERIALS에 폴더를 넣어 주세요.'); process.exit(0); }
@@ -13,7 +13,7 @@ const only = process.env.ONLY?.split(',') || ['store', '1-1-01', '1-1-02', 'tube
 
 // ---------- 자료 올리기 ----------
 await panel.getByRole('button', { name: '자료', exact: true }).click();
-const files = ['1-1-01.html', '1-1-02.html', '1-1 방탈출.html'].map((f) => path.join(DIR, f));
+const files = ['1-1-01.html', '1-1-02.html', readdirSync(DIR).find((f) => /^1-1 .*(방탈출|마무리).*\.html$/.test(f.normalize('NFC')))].map((f) => path.join(DIR, f));
 await panel.locator('input[type=file][multiple]').setInputFiles(files);
 await panel.getByText(/올렸어요:/).waitFor({ timeout: 60000 });
 const shelf = (await db('shelf/sci1')).data;
@@ -81,6 +81,15 @@ if (only.some((x) => x.startsWith('1-1'))) {
       }
     }
     check('차시', `${id}: 모든 장(${slides.length})과 단계가 교사·학생 같음`, !wrong.length, wrong.join(', '));
+    const badge = await tv.evaluate(() => document.querySelector('.r-stage > .slide:has(.stp)')?.dataset.id);
+    if (badge) {
+      await kids[1].setViewportSize({ width: 1280, height: 720 }); await goSlide(badge); await sleep(400);
+      const hits = (page) => page.evaluate(() => { const a = document.querySelector('.r-stage > .r-on .stp').getBoundingClientRect(); return [...document.querySelectorAll('.r-chip, .r-corner > *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top; }).map((n) => n.textContent); });
+      const both = [...await hits(tv), ...await hits(kids[1])];
+      check('차시', `${id}: 위쪽 표시가 자료의 이야기 표를 가리지 않음(16:9 TV와 태블릿)`, !both.length, both.join(', ') || badge);
+      await shot(tv, `${id}-이야기표-교사`); await shot(kids[1], `${id}-이야기표-학생`);
+      await kids[1].setViewportSize({ width: 1280, height: 800 });
+    }
     const boxed = slides.find((s) => s.box);
     if (boxed) {
       await goSlide(boxed.id);

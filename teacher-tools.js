@@ -219,8 +219,9 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
     const raw = url.value.trim(), full = /^[a-z]+:/i.test(raw) ? raw : `https://${raw}`;
     let u; try { u = new URL(full); } catch { say('주소를 다시 확인해 주세요.'); return; }
     if (u.protocol !== 'https:' || !u.hostname.includes('.')) { say('https로 시작하는 주소만 넣을 수 있어요.'); return; }
-    await addItem({ kind: youtubeId(u.href) ? 'youtube' : 'web', url: u.href, title: title.value.trim() || (youtubeId(u.href) ? '유튜브 영상' : u.hostname) });
-    url.value = title.value = '';
+    const name = title.value;
+    url.value = title.value = ''; // 저장을 기다리는 동안 적은 다음 주소가 지워지지 않게 먼저 비워요
+    try { await addItem({ kind: youtubeId(u.href) ? 'youtube' : 'web', url: u.href, title: name.trim() || (youtubeId(u.href) ? '유튜브 영상' : u.hostname) }); } catch (err) { if (!url.value) { url.value = raw; title.value = name; } throw err; }
   })(); } }, url, title, el('button', { class: 'r-btn r-primary', type: 'submit' }, '더하기')), el('div', { class: 't-tools' }, readyPick), extraList);
   let drawnExtras = '';
   function drawExtras() {

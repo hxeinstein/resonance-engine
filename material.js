@@ -65,11 +65,11 @@ function prepareEscape(html, quiet) {
 const sizeText = (n) => (n < 1e6 ? `${Math.round(n / 1e3)}KB` : `${(n / 1e6).toFixed(1)}MB`);
 const timeText = (t) => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const kindOf = (l) => (l.kind === 'escape' ? 'escape' : 'lesson');
-// 파일 이름으로 어느 차시인지 찾아요: 1-1-01.html, 1-1 방탈출.html
+// 파일 이름으로 어느 차시인지 찾아요: 1-1-01.html, 1-1 방탈출.html, 1-1 중단원 마무리.html
 export function lessonOf(course, name) {
   const all = allLessons(course), code = /(\d-\d-\d\d)/.exec(name)?.[1], part = /(\d-\d)(?!-?\d)/.exec(name)?.[1];
   if (code) return all.find((l) => l.id === code) || null;
-  return (/방탈출|escape|esc/i.test(name.normalize('NFC')) && part && all.find((l) => l.kind === 'escape' && l.id.startsWith(`${part}-`))) || null;
+  return (/방탈출|마무리|escape|esc/i.test(name.normalize('NFC')) && part && all.find((l) => l.kind === 'escape' && l.id.startsWith(`${part}-`))) || null;
 }
 export async function inspect(file, lesson) {
   if (!/\.html?$/i.test(file.name)) throw new Error('HTML 파일만 올릴 수 있어요.');
@@ -131,6 +131,6 @@ export function shelfView(fb, course, base) {
   const node = el('main', { class: 't-page' }, el('section', { class: 't-card' }, el('h2', {}, '자료 올리기'),
     el('p', {}, '여기에 올린 자료는 로그인한 학생과 선생님만 볼 수 있어요. 같은 차시에 다시 올리면 새 파일로 바뀌고, 학생이 쓴 글은 그대로 남아요.'),
     el('div', { class: 't-row t-short' }, chooser('파일 여러 개 한꺼번에 올리기', true, (f) => lessonOf(course, f.name), 'r-primary')),
-    el('p', { class: 't-hint' }, "파일 이름이 '1-1-01.html'이나 '1-1 방탈출.html'이면 차시를 저절로 찾아요."), msg), list);
+    el('p', { class: 't-hint' }, "파일 이름이 '1-1-01.html'이나 '1-1 중단원 마무리.html'이면 차시를 저절로 찾아요."), msg), list);
   return { node, stop, cls: () => null };
 }
