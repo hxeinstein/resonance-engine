@@ -30,6 +30,28 @@ function ear(frame) {
 }
 const differs = (a, b) => !!a && !!b && Math.abs(a - b) >= 4; // 전체 길이가 다르면 광고가 나오는 중이에요
 
+// ---------- 미리 준비: 영상이 있는 장이나 그 바로 앞 장에 오면 재생기 코드를 받아 둬요 ----------
+// 누른 뒤에 받으면 그만큼 늦게 시작해요. 보이지 않는 재생기를 재생하지 않고 잠깐 열었다가 닫아요. 받은 코드는 브라우저가 기억해요.
+export function warmTube(view) {
+  let timer = 0, done = false;
+  const next = () => {
+    clearTimeout(timer);
+    if (done) return;
+    const id = [view.slide, view.slides[view.index + 1]].flatMap(linksOf)[0]?.dataset.yt;
+    if (!id) return;
+    timer = setTimeout(() => { // 빠르게 넘기는 중이면 받지 않아요
+      done = true;
+      for (const href of ['https://www.youtube.com', 'https://i.ytimg.com']) document.head.append(el('link', { rel: 'preconnect', href }));
+      const frame = el('iframe', { class: 'r-warm', src: `https://www.youtube.com/embed/${id}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`, title: '영상 준비', tabindex: '-1', 'aria-hidden': 'true', referrerpolicy: 'strict-origin-when-cross-origin' });
+      frame.addEventListener('load', () => setTimeout(() => frame.remove(), 6000));
+      setTimeout(() => frame.remove(), 30e3);
+      document.body.append(frame);
+    }, 500);
+  };
+  view.listeners.push(next);
+  if (view.slide) next();
+}
+
 // ---------- TV: 지금 재생기를 지켜보다가 달라질 때만 알려요 ----------
 export function tubeTV(view, { push, clock }) {
   let on = null, session = null, n = 0, asked, blip = 0;

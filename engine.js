@@ -585,6 +585,7 @@ function navBar(view, go, first = [], { jump = (id) => view.show(id), box = (ope
   row.append(list.button);
   bar.row = row;
   bar.nav = [prev, count, next, list.button];
+  for (const n of [...bar.nav, field]) n.classList.add('r-keep'); // 도구를 접어도 남는 단추
   bar.showNav = (on) => { for (const n of bar.nav) n.hidden = !on; count.off = !on; if (on && !field.hidden) count.hidden = true; if (!on) { field.hidden = true; list.close(); } };
   bar.closeList = list.close;
   const paint = () => {
@@ -747,6 +748,9 @@ async function enter(view, ctx) {
   return acc.guard(ctx.course, { leave: goHome(ctx.base), warn: (text) => view.toast(text, 0) }).then((g) => g || new Promise(() => {}));
 }
 
+// 세워 든 휴대폰에서는 슬라이드가 작아서 돌려 보라고 알려요(보일 때는 CSS가 정해요).
+const turnNote = () => el('p', { class: 'r-turnnote' }, '휴대폰을 가로로 돌리면 크게 보여요');
+
 // 유튜브 영상 장이 있는 차시에서만 재생기를 불러요.
 const watchTubes = (view) => { if (view.pages.some((s) => s.dataset.type === 'video' && !s.querySelector('a.yt'))) import('./extras.js').then((x) => x.tubes(view, () => true)()).catch((e) => console.warn(e)); };
 
@@ -762,6 +766,8 @@ async function review(view, ctx) {
   ]);
   zoomTools(view, bar);
   watchTubes(view);
+  view.root.append(turnNote());
+  if (view.pages.some((s) => s.querySelector('a.yt'))) import('./video.js').then((x) => x.warmTube(view)).catch((e) => console.warn(e));
   view.listeners.push(() => { if (!view.leaf) history.replaceState(null, '', `#${view.id}`); });
   const want = decodeURIComponent(location.hash.slice(1));
   view.show(want);
@@ -986,6 +992,7 @@ async function student(view, ctx) {
   let ending = false;
 
   const status = el('span', { class: 'r-status' });
+  view.root.append(turnNote());
   view.root.append(el('div', { class: 'r-chip' }, `${me.cls}반 ${me.num}번`, status));
   const full = fullButton();
   if (full) view.root.append(full);
@@ -1124,7 +1131,7 @@ async function presenter(view, ctx) {
   }
   const failed = () => view.toast('저장하지 못했어요. 교사 계정으로 로그인했는지 확인해 주세요.');
   let session = null;
-  const [work, extras, { desk }] = await Promise.all([import('./work.js'), import('./extras.js'), import('./sheets.js')]);
+  const [work, extras, { desk }, { tvStudents }] = await Promise.all([import('./work.js'), import('./extras.js'), import('./sheets.js'), import('./seats.js')]);
   const at = roomOf(ctx, fb, cls);
   const root = `${ctx.course.id}/classes/${cls}`;
   const push = (changes) => fb.db.update(fb.at(root), changes).catch(failed);
@@ -1179,6 +1186,9 @@ async function presenter(view, ctx) {
   setInterval(teamWord, 1000);
   view.root.append(el('div', { class: 'r-corner' }, inPanel ? null : fullButton(), spotEnd, teamEnd, zoomJoint, joint, chip));
 
+  // 학생 단추: 조작판에는 학생 칸이 따로 있어서 발표 화면에만 둬요.
+  const kids = inPanel ? null : tvStudents({ fb, at, course: ctx.course, cls, push, say: (t) => view.toast(t) });
+
   let lid = '';
   const door = doorway(ctx, fb, cls, { inPanel, push, back });
 
@@ -1202,7 +1212,7 @@ async function presenter(view, ctx) {
         view.showNames(!!s.names);
         place(s, now.spot ? now.paper : null, s.spotPage || 1);
       }
-      aids.take(s);
+      aids.take(s); kids?.take(s);
       spotEnd.hidden = !now.spot || !s?.live;
       spotEnd.textContent = `${now.spotName} 발표 끝`;
       teamEnd.hidden = !s?.live || !s.groupSet;
@@ -1267,15 +1277,14 @@ async function presenter(view, ctx) {
   paint();
   bar.row.append(sep(), addBoard, dropBoard);
 
-  // ----- 도구 막대 숨기기: 조작판과 발표 화면이 따로 기억해요. 숨겨도 키보드와 고른 펜은 그대로 돼요 -----
-  const memo = `resonance.bar.${inPanel ? 'panel' : 'tv'}`;
-  const showBar = el('button', { class: 'r-chip r-showbar', type: 'button', hidden: true, onclick: () => fold(false) }, '도구 보이기');
-  const hideBar = el('button', { type: 'button', 'aria-label': '도구 막대 숨기기', title: '도구 막대 숨기기', onclick: () => fold(true),
-    html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7l6 6 6-6M5 19h14"/></svg>' });
+  // ----- 도구 접기: 처음에는 넘기기·쪽수·목록·학생만 보이고, '도구 열기'를 누르면 모두 나와요. 이 창에서만 기억해요 -----
+  const memo = `resonance.tools.${inPanel ? 'panel' : 'tv'}.${cls}`;
+  const foldButton = el('button', { class: 'r-keep r-foldbar', type: 'button', onclick: () => fold(!bar.classList.contains('r-folded')) });
   const fold = (off) => {
-    if (off) bar.closeList();
-    bar.hidden = off; showBar.hidden = !off;
-    try { if (off) localStorage.setItem(memo, '1'); else localStorage.removeItem(memo); } catch { /* 저장이 막힌 브라우저 */ }
+    if (off && view.tool) view.pick(null); // 접으면 펜을 놓아요. 고른 색과 굵기는 남아요
+    bar.classList.toggle('r-folded', off);
+    foldButton.textContent = off ? '도구 열기' : '도구 접기'; foldButton.setAttribute('aria-expanded', String(!off));
+    try { if (off) sessionStorage.removeItem(memo); else sessionStorage.setItem(memo, '1'); } catch { /* 저장이 막힌 브라우저 */ }
   };
   if (!inPanel) {
     soundButton(bar, true);
@@ -1286,10 +1295,12 @@ async function presenter(view, ctx) {
       for (const t of ['pointerup', 'keyup']) addEventListener(t, () => nudge.remove(), { once: true, capture: true });
     }
   }
-  bar.row.append(sep(), hideBar);
+  if (kids) { kids.button.classList.add('r-keep'); bar.nav.at(-1).after(kids.button); bar.append(kids.box); }
+  bar.row.append(sep(), foldButton);
   bar.classList.add('r-many');
-  bar.after(showBar);
-  try { if (localStorage.getItem(memo)) fold(true); } catch { /* 저장이 막힌 브라우저 */ }
+  let wide = false;
+  try { wide = !!sessionStorage.getItem(memo); } catch { /* 저장이 막힌 브라우저 */ }
+  fold(!wide);
 }
 
 // 두 번 눌러야 되는 버튼(3초 안에 다시 누르기)
@@ -1315,7 +1326,7 @@ const toHsv = (hex) => {
 };
 function palette(pick) {
   let h = 0, s = 1, v = 1;
-  const knob = el('i'), field = el('div', { class: 'r-field', tabindex: '0', role: 'application', 'aria-label': '진하기와 밝기. 화살표로 옮겨요' }, knob);
+  const knob = el('i'), field = el('div', { class: 'r-shade', tabindex: '0', role: 'application', 'aria-label': '진하기와 밝기. 화살표로 옮겨요' }, knob);
   const hue = el('input', { class: 'r-hue', type: 'range', min: '0', max: '359', 'aria-label': '무지개 색' });
   const root = el('div', { class: 'r-palette', role: 'group', 'aria-label': '모든 색에서 고르기', hidden: true }, field, hue);
   const draw = () => { field.style.backgroundColor = toHex(h, 1, 1); knob.style.cssText = `left:${s * 100}%;top:${(1 - v) * 100}%;background:${toHex(h, s, v)}`; hue.value = h; };
@@ -1341,7 +1352,8 @@ const NOTE_SIZES = [32, 44, 64];
 // db.own(id, 획): 지우거나 고쳐도 되는지. db.write({자리: 값}): 저장
 export function penTools(view, bar, db, { tools: kinds = ['pen', 'marker', 'eraser', 'text', 'memo'] } = {}) {
   const live = el('canvas', { class: 'r-live' });
-  const ctx = live.getContext('2d', { desynchronized: true });
+  // desynchronized는 쓰지 않아요. 일부 휴대폰과 크롬이 투명한 그림판을 까맣게 칠해서 슬라이드를 모두 가려요.
+  const ctx = live.getContext('2d');
   view.canvas.after(live);
   view.onfit = () => { view.size(live); view.aim(ctx); };
   view.onplace = () => { if (pointer === null) view.wipe(ctx); };

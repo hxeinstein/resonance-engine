@@ -7,6 +7,8 @@
 - `sheets.js`: 활동지 자동 저장, 나의 통통 과학 주머니
 - `work.js`: 판(내 활동지·모둠 판·모둠 자료·발표)을 누가 보고 쓰는지, 따라 보기, 모아 보기
 - `roster.js`: 우리 반 명단(번호는 DB, 이름은 교사 컴퓨터에만)
+- `seats.js`: 학생 한 명에게 하는 일(쓰기 권한·발표)과 발표 화면의 학생 창. 반 전체가 보니 이름과 나간 횟수는 넣지 않아요.
+- `records.js`: 한 반의 한 차시 기록 지우기. 학생이 쓴 글은 따로 고를 때만 지워요. 수업 중인 차시는 지우지 않아요.
 - `extras.js`: 타이머·초시계·집중벨, 화면 안 카드(유튜브·웹앱·다른 차시·배부 자료), 영상 장
 - `material.js`: 수업 자료 올리기(조작판의 '자료' 탭)와 로그인한 뒤 받아서 화면에 심기
 - `video.js`: 자료 안 유튜브 함께 보기(소리는 TV만, 학생은 소리 없는 같은 영상)
@@ -61,7 +63,7 @@
   - `data-label="그 칸의 질문"`을 적으면 교사 화면과 엑셀에 질문으로 나와요.
   - 활동지는 모두 수업이 끝난 뒤에도 주머니에서 고칠 수 있어요(마감 시각까지). `data-after`는 이제 보지 않아요.
 - 활동지에는 빈칸이 없어도 돼요. 수업 중에는 모든 학생에게 펜과 글상자가 나오고, 학생마다 따로 저장돼요.
-- 유튜브 영상 장은 `<section class="slide" data-type="video" data-youtube="영상 주소" data-id="s05"></section>`만 적으면 돼요. 함께보기 중에는 소리가 TV에서만 나고, 학생 화면에는 소리 없는 같은 영상이 나와요.
+- 유튜브 영상 장은 `<section class="slide" data-type="video" data-youtube="영상 주소" data-id="s05"></section>`만 적으면 돼요. 함께보기 중에는 소리가 TV에서만 나고, 학생 화면에는 소리 없는 같은 영상이 나와요. 영상 장이나 그 바로 앞 장에 오면 재생기를 미리 받아 둬요(`warmTube`).
 - PDF 교재를 장으로 넣을 때는 `tools/pdf-pages.ps1`로 쪽마다 그림을 만들고, 한 쪽을 `section` 하나에 `img`로 넣어요. 쪽 번호를 누르고 숫자를 쓰면 바로 그 장으로 가요.
 - 배경색은 무대 맨 아래까지 칠하고, 내용만 아래 120px을 비워요.
 - `course.json`의 `topic`은 대기 화면에 보이는 학습 주제예요.
@@ -119,6 +121,6 @@
 - 실제 사이트에서 바깥 사람이 막히는지는 `node live-rules.mjs`로 봐요.
 
 
-`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 `emulators.ps1`로 켜고(새 자료 하나만 볼 때는 `node check-material.mjs 파일경로`) `node run.mjs`(1단계), `node class.mjs`(대기 화면·함께보기·여백·펜 도구·판서 장), `node focus.mjs`(집중 표시·움직이는 자료), `node fold.mjs`(도구 막대 숨기기·학생 칸 접기), `node zoom.mjs`(확대)와 `node strip.mjs`(슬라이드 목록. 둘 다 `LESSON`에 넣은 차시 파일로 해요. 저장소 밖에 둬요)를 하나씩 실행해요. 크롬이 설치돼 있어야 해요.
+`tests` 폴더에서 `npm install` 뒤, Firebase 에뮬레이터(auth 9099, database 9000)를 `emulators.ps1`로 켜고(새 자료 하나만 볼 때는 `node check-material.mjs 파일경로`) `node run.mjs`(1단계), `node class.mjs`(대기 화면·함께보기·여백·펜 도구·판서 장), `node focus.mjs`(집중 표시·움직이는 자료), `node fold.mjs`(도구 접기·발표 화면의 학생 창·학생 칸 접기), `node wipe.mjs`(기록 지우기·차시 바꾸기·휴대폰 학생 화면), `node zoom.mjs`(확대)와 `node strip.mjs`(슬라이드 목록. 둘 다 `LESSON`에 넣은 차시 파일로 해요. 저장소 밖에 둬요)를 하나씩 실행해요. 크롬이 설치돼 있어야 해요.
 
 `node first-screen.mjs`는 차시 첫 화면이 뜨는 시간만 재요(에뮬레이터 필요 없음). PC가 바쁘면 값이 크게 흔들려서, `node first-cost.mjs`로 실제 계산 시간도 함께 봐요. 확대·옮기기 속도는 `node zoom-speed.mjs`로 재요. 앞의 세 시험은 `lesson-small.html`(4장)로 해요.

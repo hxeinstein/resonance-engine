@@ -111,9 +111,12 @@ let klass = 1;
 async function startClass(n, plain = false) {
   klass = n;
   await panel.getByRole('button', { name: `${n}반`, exact: true }).click();
+  // 도구 막대는 접힌 채 시작해요. plain이 아니면 펜까지 모두 펼쳐 둬요.
+  if (!plain) await panel.evaluate((c) => sessionStorage.setItem(`resonance.tools.panel.${c}`, '1'), n);
   const [tv] = await Promise.all([tc.waitForEvent('page'), panel.getByRole('button', { name: '수업 시작' }).click()]);
   await tv.locator('.r-cover b').waitFor();
   const code = await tv.locator('.r-cover b').innerText();
+  if (!plain) await tv.evaluate(() => document.querySelector('.r-folded .r-foldbar')?.click());
   if (!plain) await panel.getByRole('button', { name: '더 보기' }).click(); // 함께보기, 차시, 공지는 접혀 있어요
   return { tv, code };
 }

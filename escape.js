@@ -164,16 +164,17 @@ async function teacher(view, ctx) {
   const stats = el('div', { class: 'r-escboard', hidden: true });
   view.root.append(stats);
   if (inPanel) { freeze(true); stats.hidden = false; }
-  let session = null, lid = null, finished = false;
+  let session = null, lid = null, finished = false, kids = null;
   const desk = board(stats, ctx, fb, at, { push, tools: inPanel, session: () => session });
   if (!inPanel) {
-    view.root.append(el('div', { class: 'r-escbar' }, back(), fullButton()));
+    kids = (await import('./seats.js')).tvStudents({ fb, at, course: ctx.course, cls, push, say: (t) => view.toast(t) });
+    view.root.append(el('div', { class: 'r-escbar' }, back(), kids.button, fullButton(), kids.box));
     // 발표 화면의 소리 고르기는 이 컴퓨터가 기억해요.
     document.getElementById('snd')?.addEventListener('click', () => setTimeout(() => { try { localStorage.setItem('resonance.sound.escape', localStorage.getItem('escape-sound')); } catch { /* 저장이 막힌 브라우저 */ } }));
   }
   fb.db.onValue(at('session'), (snap) => {
     const s = session = snap.val();
-    aids.take(s && { ...s, card: null, tube: null });
+    aids.take(s && { ...s, card: null, tube: null }); kids?.take(s);
     if (!s?.live) { lid = 'end'; door.stop(); view.cover('수업이 끝났어요.', el('small', {}, '조작판에서 수업을 시작하면 이어서 열려요.'), back()); return; }
     if (s.lesson !== L) { location.replace(lessonUrl(ctx.base, s.lesson, location.search)); return; }
     if (s.mode !== 'escape') push({ 'session/mode': 'escape' });

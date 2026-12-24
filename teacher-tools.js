@@ -3,8 +3,8 @@ import { el, allLessons } from './engine.js';
 import { endGroups, since } from './work.js';
 import { readNames, parseNames } from './roster.js';
 import { youtubeId, clockText, clockDone, ring } from './extras.js';
+import { studentActs } from './seats.js';
 
-const MAX = 3; // 쓰기 권한을 한 번에 받을 수 있는 학생 수
 const btn = (text, onclick, kind = '') => el('button', { class: `r-btn ${kind}`, type: 'button', onclick }, text);
 const pressed = (b, on) => b.setAttribute('aria-pressed', String(on));
 const numbers = (n) => Array.from({ length: n }, (_, i) => i + 1);
@@ -62,9 +62,10 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
 
   // ---------- 학생: 권한, 발표, 따라 보기 ----------
   let picked = null;
+  const { holders, isSpot, toggleWrite, present, toggleEvery, everyone } = studentActs({ now, perms: () => perms, sets: () => sets, push, say });
   const who = el('strong', {}), allow = btn('쓰기 권한 주기', guard(() => toggleWrite(picked))), stage = btn('발표', guard(() => present(picked))), follow = btn('따라 보기', () => look(picked));
   const act = el('div', { class: 't-act', hidden: true }, who, allow, stage, follow);
-  const every = btn('전체 발표시키기', guard(() => push({ 'session/allWrite': now().session.allWrite === now().session.slide ? null : now().session.slide })));
+  const every = btn('전체 발표시키기', guard(toggleEvery));
   const gather = btn('모아 보기', () => look('all'));
   seatBox.append(el('div', { class: 't-row t-short' }, every, gather, act));
   // 이름은 '명단·암호' 화면에서 이 컴퓨터에만 적어 둔 것이에요.
@@ -73,28 +74,8 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
     seats.forEach((s, i) => { s.nick.textContent = map[i + 1] || ''; s.nick.hidden = !map[i + 1]; });
   }
   seats.forEach((s, i) => { s.addEventListener('click', () => { picked = picked === i + 1 ? null : i + 1; draw(); }); });
-  const holders = () => Object.keys(perms).filter((n) => perms[n] && perms[n] === now().session?.slide);
-  async function toggleWrite(n) {
-    const { session } = now();
-    if (perms[n] === session.slide) { await push({ [`permissions/${n}`]: null }); return; }
-    if (holders().length >= MAX) { say(`쓰기 권한은 한 번에 ${MAX}명까지예요. 먼저 한 명을 거둬 주세요.`); return; }
-    if (session.handout) { say('자료를 나눠 준 동안에는 권한을 줄 수 없어요. 모둠 자료에 쓰고 있어요.'); return; }
-    await push({ [`permissions/${n}`]: session.slide });
-  }
-  const spotOf = (n) => {
-    const { session } = now(), g = session.groupSet && sets[session.groupSet]?.of?.[n];
-    return g ? { spot: `g${g}`, by: String(n) } : { spot: String(n), by: null };
-  };
-  const isSpot = (n) => { const s = now().session, x = spotOf(n); return !!s.spotlight && s.spotlight === x.spot && (s.spotBy || null) === x.by; };
-  async function present(n) {
-    const { session, list } = now(), x = spotOf(n);
-    if (isSpot(n)) { await push({ 'session/spotlight': null, 'session/spotBy': null, 'session/spotPage': null }); return; }
-    if (!session.handout && !(session.mode === 'sheet' || (session.mode === 'board' && x.by))) { say('활동지 장으로 넘긴 뒤에 발표를 눌러 주세요.'); return; }
-    const page = session.handout ? Number(Object.values(list[n] || {})[0]?.slide?.split('-').pop()) || 1 : null;
-    await push({ 'session/spotlight': x.spot, 'session/spotBy': x.by, 'session/spotPage': page });
-  }
   function drawStudents() {
-    const { session } = now(), has = holders().map(Number);
+    const { session } = now(), has = holders();
     seats.forEach((s, i) => {
       const n = i + 1, mark = isSpot(n) ? '발표' : has.includes(n) ? '쓰기' : '';
       if (s.mark.textContent !== mark) s.mark.textContent = mark;
@@ -109,7 +90,7 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
       follow.textContent = looking === picked ? '따라 보기 끝' : '따라 보기'; pressed(follow, looking === picked);
     }
     allow.hidden = stage.hidden = every.hidden = session.mode === 'escape'; // 방탈출에는 쓰기와 발표가 없어요
-    const all = !!session.allWrite && session.allWrite === session.slide;
+    const all = everyone();
     every.textContent = all ? '전체 발표 끝내기' : '전체 발표시키기'; pressed(every, all);
     pressed(gather, looking === 'all');
   }

@@ -51,6 +51,8 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
 .r-stage > .slide { position: absolute; inset: 0; display: none; contain: strict; }
 .r-stage > .slide.r-on { display: block; }
 .r-view > canvas { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - var(--r-tray, 0px)); pointer-events: none; transform-origin: 0 0; }
+/* 펜을 쓰지 않을 때는 그림판을 아예 치워요. 슬라이드를 가릴 일도, 메모리를 쓸 일도 없어요. */
+.r-view > canvas.r-live:not(.r-drawing) { display: none; }
 .r-view > canvas.r-live.r-drawing { pointer-events: auto; touch-action: none; cursor: crosshair; }
 
 /* 슬라이드 목록: 슬라이드와 단추 막대 사이의 가로 한 줄 */
@@ -88,7 +90,7 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
   border: var(--r-bd); border-radius: 14px;
   user-select: none; -webkit-user-select: none;
 }
-.r-many { --b0: 68px; } /* 도구가 많은 교사 화면도 한 줄에 들어가게 */
+.r-many { --b0: 60px; } /* 도구가 많은 교사 화면도 한 줄에 들어가게 */
 .r-row1, .r-row2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
 .r-row2 { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--r-line); }
 .r-bar button, .r-bar a {
@@ -121,8 +123,8 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
 .r-more i { width: 14px; height: 14px; border-radius: 50%; }
 .r-palette { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); display: grid; gap: 10px; padding: 12px; background: var(--r-card); border: var(--r-bd); border-radius: 14px; }
 .r-palette[hidden] { display: none; }
-.r-field { position: relative; width: min(340px, calc(100vw - 48px)); height: clamp(90px, 24vh, 170px); border: 2px solid var(--r-ink); border-radius: 10px; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); cursor: crosshair; touch-action: none; }
-.r-field i { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #14213a; pointer-events: none; }
+.r-shade { position: relative; width: min(340px, calc(100vw - 48px)); height: clamp(90px, 24vh, 170px); border: 2px solid var(--r-ink); border-radius: 10px; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); cursor: crosshair; touch-action: none; }
+.r-shade i { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #14213a; pointer-events: none; }
 .r-hue { width: min(340px, calc(100vw - 48px)); height: 30px; margin: 0; border: 2px solid var(--r-ink); border-radius: 10px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none; }
 .r-hue::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 34px; border: 3px solid #fff; border-radius: 8px; background: transparent; box-shadow: 0 0 0 2px #14213a; }
 .r-hue::-moz-range-thumb { width: 12px; height: 28px; border: 3px solid #fff; border-radius: 8px; background: transparent; box-shadow: 0 0 0 2px #14213a; }
@@ -133,7 +135,27 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
   font: 600 clamp(12px, calc(20px * var(--r-s)), 20px)/1.2 var(--r-font); font-variant-numeric: tabular-nums;
 }
 button.r-chip { cursor: pointer; }
-.r-showbar { top: auto; bottom: 6px; min-height: 36px; padding: 3px 14px; }
+/* 도구를 접은 막대 */
+.r-folded .r-row1 > :not(.r-keep), .r-folded > .r-row2 { display: none; }
+.r-bar:not(.r-folded) .r-foldbar { width: min-content; padding: 0 4px; white-space: normal; word-break: keep-all; font-size: clamp(12px, calc(20px * var(--r-s)), 20px); line-height: 1.1; } /* 모두 열면 두 줄로 써서 한 줄에 다 들어가게 */
+.r-many .r-kidsbutton { padding: 0 4px; }
+.r-many .r-row1 { gap: 1px; } .r-many .r-sep { margin: 6px 1px; }
+@media (max-width: 1000px) and (pointer: fine) { .r-many { --b: 32px; } .r-many button, .r-many a { padding: 0 4px; } }
+.r-kidsbutton { gap: 6px; } .r-bar .r-kidsbutton span { display: grid; place-items: center; width: calc(var(--b) * .6); height: 100%; } .r-bar .r-kidsbutton svg { width: 100%; height: auto; } .r-kidsbutton b { font-variant-numeric: tabular-nums; }
+/* 발표 화면의 학생 창 */
+.r-kids { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); display: grid; gap: 12px; width: min(700px, calc(100vw - 16px)); padding: 14px 16px; background: var(--r-card); color: var(--r-ink); border: var(--r-bd); border-radius: 14px; font: 600 20px/1.3 var(--r-font); }
+.r-kids small { color: var(--r-sub); font-size: 16px; font-weight: 500; }
+.r-kidstop, .r-kidsrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .r-kidstop strong { flex: 1; }
+.r-kidsgrid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px; }
+.r-kids button { display: inline-flex; align-items: center; justify-content: center; min-width: 0; height: 54px; padding: 0 16px; border: 2px solid var(--r-ink); border-radius: 10px; background: #f6eee3; color: inherit; font: 700 20px/1 var(--r-font); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.r-kids button.r-kid { padding: 0; border: 2px dashed #8a8a8a; background: #e6e6e6; color: #4a4a4a; font-variant-numeric: tabular-nums; }
+.r-kids button.r-kid.on { border: 2px solid #2f6b34; background: #b9dcaa; color: #1f4d24; }
+.r-kids button.r-kid.away { border: 2px solid #8f1a12; background: #b42318; color: #fff; }
+.r-kids button.r-kid[aria-pressed="true"] { outline: 4px solid var(--r-main); outline-offset: 1px; }
+.r-kidsrow button[aria-pressed="true"] { background: var(--r-key); }
+/* 세워 든 휴대폰: 슬라이드 바로 아래에 안내 */
+.r-turnnote { display: none; position: absolute; left: 0; right: 0; top: calc(50% + 28.125vw + 18px); margin: 0; color: #fff; text-align: center; font: 600 16px/1.4 var(--r-font); pointer-events: none; }
+@media (orientation: portrait) and (max-width: 560px) { .r-turnnote { display: block; } }
 .r-status:not(:empty)::before { content: " · "; }
 .r-corner { position: absolute; right: 6px; top: 4px; display: flex; gap: 6px; }
 .r-corner .r-chip { position: static; }
@@ -307,7 +329,8 @@ html.r-material { --rs-font: "Pretendard Variable", "Pretendard", "Noto Sans KR"
 .r-view .r-nudge { top: auto; right: auto; left: 6px; bottom: calc(var(--r-tray, 0px) + 6px); background: var(--r-key); color: var(--r-ink); pointer-events: none; }
 
 /* ---------- 함께 보는 유튜브 ---------- */
-.r-remote { position: absolute; left: 50%; bottom: 130px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-radius: 18px; background: #14213a; color: #fff; font: 600 32px/1.2 var(--r-font); white-space: nowrap; }
+.r-warm { position: fixed; left: -400px; top: 0; width: 320px; height: 180px; border: 0; visibility: hidden; }
+.r-remote { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-radius: 18px; background: #14213a; color: #fff; font: 600 32px/1.2 var(--r-font); white-space: nowrap; }
 .r-remote .r-btn { min-height: 64px; padding: 0 28px; font-size: 28px; }
 .r-mirror { position: absolute; left: 0; right: 0; top: 0; height: 780px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(20, 20, 24, .9); color: #fff; font: 600 28px/1.3 var(--r-font); }
 .r-mirror p { margin: 0; }
@@ -327,6 +350,8 @@ html.r-material { --rs-font: "Pretendard Variable", "Pretendard", "Noto Sans KR"
 .r-escbar .r-full { position: static; display: grid; place-items: center; height: 34px; text-decoration: none; font-size: 13px; }
 .r-escbar .r-btn { min-height: 34px; padding: 0 12px; font-size: 13px; }
 .r-esc > .r-timer ~ .r-escbar { bottom: 6px; }
+.r-escbar:has(.r-kids:not([hidden])) { opacity: 1; }
+.r-escbar .r-kidsbutton { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border: var(--r-bd); border-radius: 10px; background: #f6eee3; color: var(--r-ink); font: 700 14px/1 var(--r-font); cursor: pointer; } .r-escbar .r-kidsbutton svg { display: block; width: 20px; height: 20px; }
 .r-escboard { position: absolute; inset: 0; overflow: auto; padding: 18px 22px; background: var(--r-paper); font: 500 clamp(14px, 1.5vw, 24px)/1.45 var(--r-font); }
 .r-esctop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
 .r-esctop strong { margin-right: auto; font: 400 1.4em/1.3 var(--r-title); }

@@ -111,6 +111,8 @@
   .t-one dt { color: var(--r-sub); font-size: 15px; font-weight: 600; }
   .t-one dd { margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .t-year input { width: 120px; }
+  .t-tick { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; } .t-tick[hidden] { display: none; } .t-tick input { flex: none; width: 24px; height: 24px; accent-color: var(--r-main); }
+  .t-ask { padding: 12px; border: var(--r-bd); border-radius: 10px; background: var(--r-main-soft); } .t-ask p { margin: 0; } .t-ask > p:first-child { font-weight: 700; }
   .t-year .t-row .r-btn { flex: none; }
   @media (max-width: 960px) { .t-two { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 960px) { .t-main { grid-template-columns: minmax(0, 1fr); } }
@@ -121,13 +123,14 @@
 <div id="app"><p class="r-empty">조작판을 여는 중이에요…</p></div>
 <script type="module">
 import { el, LOGO, connect, loadCourse, allLessons } from './engine.js';
-import { pinsView, worksView, stock } from './teacher-students.js';
+import { pinsView, worksView, stock, sure } from './teacher-students.js';
+import { wipeRecords } from './records.js';
 import { classTools } from './teacher-tools.js';
 import { shelfView, readShelf, markReady } from './material.js';
 import { SEATS, rosterOf, watchRoster } from './roster.js';
+import { AWAY, goneAt } from './seats.js';
 
 const CLASSES = 8;
-const AWAY = 5000; // 다른 앱·탭으로 간 지 이만큼(ms) 지나면 빨간 표시
 // 장이나 차시가 바뀌면 끝나는 것들
 const SLIDE_BOUND = ['showCode', 'anim', 'view', 'step', 'open', 'spotlight', 'spotBy', 'spotPage', 'allWrite', 'mode', 'tube', 'tubeAsk', 'finish', 'escView'];
 const app = document.getElementById('app');
@@ -183,10 +186,23 @@ function panel(user) {
   for (let i = 1; i <= CLASSES; i++) classes.append(el('button', { type: 'button', 'aria-pressed': 'false', onclick: () => choose(i) }, `${i}반`));
 
   const lessonPick = el('select', { 'aria-label': '차시', onchange: guard(async () => {
-    wanted = lessonPick.value;
+    const next = wanted = lessonPick.value; // wanted는 수업이 바뀌면 비워지므로 고른 차시를 따로 들고 있어요
+    const left = session?.live && session.lesson !== next ? session.lesson : null;
     if (session?.live) await fb.db.update(room(cls), { 'session/lesson': wanted, 'session/slide': progress[wanted]?.lastSlide ?? null, permissions: null, ...Object.fromEntries(SLIDE_BOUND.concat('groupSet', 'groupAt', 'handout', 'allPage', 'card', 'cardBox').map((k) => [`session/${k}`, null])) });
-    if (session?.live) await fill(cls, wanted);
+    if (session?.live) await fill(cls, next);
+    if (left) await askWipe(cls, left, next);
   }) });
+  // 차시를 잘못 골라 시작했을 때: 수업은 바로 바뀌고, 방금 차시의 기록을 어떻게 할지는 나중에 답해도 돼요.
+  const asking = el('section', { class: 't-ask', hidden: true });
+  const calmAsk = () => { asking.hidden = true; asking.replaceChildren(); asking.about = null; };
+  async function askWipe(c, old, next) {
+    if (asking.about === next) calmAsk(); // 묻던 차시로 되돌아왔어요
+    if (!(await fb.db.get(room(c, `opened/${old}`))).exists() || cls !== c || session?.lesson === old) return; // 화면을 보여 준 적이 없으면 남은 것도 없어요
+    const l = lessons.find((x) => x.id === old), name = l ? lessonName(l) : old;
+    asking.about = old; asking.hidden = false;
+    asking.replaceChildren(el('p', {}, `방금 ${name}의 기록을 지우고 다시 잠글까요?`), el('p', { class: 't-hint' }, '선생님 필기, 판서 장, 나눠 준 자료, 방탈출 기록을 지워요. 학생이 쓴 글은 남아요. 지우면 되돌릴 수 없어요.'),
+      el('div', { class: 't-row' }, el('button', { class: 'r-btn r-primary', type: 'button', onclick: calmAsk }, '남기기'), sure('지우고 잠그기', '정말 지울까요?', guard(async () => { await wipeRecords(fb, course, c, old, { mine: true, lock: true, papers: true }); calmAsk(); }))));
+  }
   const listLessons = () => {
     lessons = allLessons(course).filter((l) => l.ready);
     lessonPick.replaceChildren(...lessons.map((l) => el('option', { value: l.id }, lessonName(l))));
@@ -247,8 +263,7 @@ function panel(user) {
     seats.forEach((seat, i) => {
       const devices = Object.values(list[i + 1] || {}), n = devices.length;
       const f = focus.get(i) || { times: 0, spent: 0, since: 0 };
-      // 같은 번호 기기가 여러 대면 모두 나갔을 때만 나간 것으로 봐요.
-      const gone = n && devices.every((d) => d.away) ? Math.max(...devices.map((d) => d.away)) : 0;
+      const gone = goneAt(devices);
       const red = !!gone && now - gone >= AWAY && !tools.linked();
       if (red && !f.since) { f.since = gone; f.times++; }
       if (red) f.last = now;
@@ -276,7 +291,7 @@ function panel(user) {
   left.append(screen, students);
   const tools = classTools({ fb, course, base, room, guard, left, screen, seatBox, seatFold: opener, seats, say: (t) => { msg.textContent = t; }, now: () => ({ cls, session, nums: roster.nums, list, offset }) });
   students.append(tools.row, seatBox, ...tools.boxes);
-  const main = el('main', { class: 't-main' }, left, el('div', { class: 't-side' }, el('section', {}, className, classes, msg), during, rest));
+  const main = el('main', { class: 't-main' }, left, el('div', { class: 't-side' }, el('section', {}, className, classes, msg), asking, during, rest));
   rest.append(before, extra, waiting);
   const holder = el('div', { hidden: true });
   let other = null;
@@ -302,6 +317,7 @@ function panel(user) {
   let marked = '';
   function opening(c) {
     const key = `${c}|${session?.lesson}`;
+    if (!session?.live || marked !== key) marked = ''; // 기록을 지우고 다시 수업해도 또 열리게
     if (!session?.live || session.wait || !session.lesson || marked === key) return;
     marked = key;
     const spot = room(c, `opened/${session.lesson}`);
@@ -310,6 +326,7 @@ function panel(user) {
   function choose(c) {
     if (c === cls) return;
     stops.forEach((stop) => stop());
+    calmAsk();
     cls = c; session = null; progress = {}; wanted = null; list = {}; notice.value = '';
     screen.querySelector('iframe')?.remove();
     [...classes.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i + 1 === c)));
@@ -340,7 +357,7 @@ function panel(user) {
     lessonPick.value = wanted || session?.lesson || lessons[0]?.id;
     const known = lessons.find((l) => l.id === session?.lesson);
     last.textContent = known ? `지난 수업: ${lessonName(known)}` : !lessons.length ? "먼저 위쪽 '자료'에서 수업 자료를 올려 주세요." : '아직 수업한 기록이 없어요.';
-    if (!live) { calm(); tools.draw(); screen.querySelector('iframe')?.remove(); return; }
+    if (!live) { calm(); calmAsk(); tools.draw(); screen.querySelector('iframe')?.remove(); return; }
     code.textContent = session.code;
     if (document.activeElement !== notice) notice.value = session.notice || '';
     joint.setAttribute('aria-checked', String(session.together !== false));

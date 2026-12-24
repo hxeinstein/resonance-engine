@@ -74,7 +74,7 @@ check('되돌리기', '마지막 획이 사라짐', (await strokes('s02')).lengt
 await tool('다시하기'); await sleep(300);
 check('되돌리기', '다시하기로 돌아옴', (await strokes('s02')).length === 3);
 // 모든 색 고르기와 지우개 크기
-await tool('모든 색'); const field = tv.locator('.r-field'), fb = await field.boundingBox();
+await tool('모든 색'); const field = tv.locator('.r-shade'), fb = await field.boundingBox();
 await tv.locator('.r-hue').evaluate((n) => { n.value = 280; n.dispatchEvent(new Event('input', { bubbles: true })); });
 await tv.mouse.click(fb.x + fb.width * 0.9, fb.y + fb.height * 0.3); await shot(tv, 'palette-marker');
 await draw(tv, [900, 150, 1100, 160]); await sleep(400);

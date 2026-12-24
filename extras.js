@@ -2,7 +2,7 @@
 // 교사 조작판이 session에 적으면 발표 화면과 학생 화면이 여기서 그려요.
 import { el, lessonUrl } from './engine.js';
 import { leafPages } from './work.js';
-import { tubeTV, tubePanel, tubeStudent } from './video.js';
+import { tubeTV, tubePanel, tubeStudent, warmTube } from './video.js';
 
 export const youtubeId = (url) => /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/.exec(url)?.[1] || '';
 const player = (id) => el('iframe', {
@@ -109,6 +109,7 @@ export function classAids(view, ctx, { fb, at, teacher = false, quiet = false, p
   // 함께 보는 영상(video.js). 방탈출에는 장이 없어서 쓰지 않아요.
   const time = { now: () => Date.now() + offset, stamp: () => fb.db.serverTimestamp() };
   const share = !view.pages ? () => {} : teacher ? (quiet ? tubePanel(view, { push }) : tubeTV(view, { push, clock: time })) : tubeStudent(view, { clock: time });
+  if (view.pages && !(teacher && quiet)) warmTube(view); // 조작판 안의 작은 화면은 재생하지 않아요
   const tube = tubes(view, plays, teacher ? '영상은 발표 화면에서 재생해요' : '선생님 화면에서 재생 중');
   const draw = () => {
     const box = session?.cardBox?.split(',').map(Number), next = item && session?.live && !session.wait ? JSON.stringify([id, item, item.kind === 'youtube' && plays()]) : '';

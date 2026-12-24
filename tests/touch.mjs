@@ -31,12 +31,13 @@ const tap = async (name) => { const p = await spot(tv.getByRole('button', { name
 
 await tap('수업 화면 보기');
 check('터치', '수업 화면 보기', await until(async () => !(await tv.locator('.r-cover').count())));
+await tap('도구 열기');
 const small = await tv.locator('.r-row1 button:visible').evaluateAll((l) => l.filter((b) => b.getBoundingClientRect().height < 44).length);
 check('터치', '아래 단추가 모두 손가락으로 누를 만한 크기', small === 0, `44px보다 작은 단추 ${small}개`);
 await tap('펜'); await drag(line(400, 250, 900, 260));
 check('터치', '손가락으로 쓰기', await until(async () => (await strokes()).length === 1));
 await tap('모든 색');
-const field = tv.locator('.r-field'), box = tv.locator('.r-palette');
+const field = tv.locator('.r-shade'), box = tv.locator('.r-palette');
 const area = async (l) => { const b = await l.boundingBox(); return b.width * b.height / (1920 * 1080); };
 check('터치', '색판이 수업 화면을 많이 가리지 않음', (await area(box)) < 0.1, `${((await area(box)) * 100).toFixed(1)}%`);
 await drag([await spot(tv.locator('.r-hue'), 0.2), await spot(tv.locator('.r-hue'), 0.5), await spot(tv.locator('.r-hue'), 0.08)]);
