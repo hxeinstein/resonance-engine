@@ -117,6 +117,15 @@ html.r-lesson, html.r-lesson body { margin: 0; height: 100%; overflow: hidden; b
 .r-dot { display: block; border-radius: 50%; }
 .r-bar button.r-color { min-width: calc(var(--b) * .8); padding: 0; }
 .r-bar button.r-color .r-dot { width: 26px; height: 26px; border: 2px solid #8b95a8; }
+.r-bar button.r-more .r-dot { display: grid; place-items: center; border: 0; background: conic-gradient(#f33, #fd0, #3c3, #0cf, #44f, #f3c, #f33); }
+.r-more i { width: 14px; height: 14px; border-radius: 50%; }
+.r-palette { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); display: grid; gap: 10px; padding: 12px; background: var(--r-card); border: var(--r-bd); border-radius: 14px; }
+.r-palette[hidden] { display: none; }
+.r-field { position: relative; width: min(340px, calc(100vw - 48px)); height: clamp(90px, 24vh, 170px); border: 2px solid var(--r-ink); border-radius: 10px; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); cursor: crosshair; touch-action: none; }
+.r-field i { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #14213a; pointer-events: none; }
+.r-hue { width: min(340px, calc(100vw - 48px)); height: 30px; margin: 0; border: 2px solid var(--r-ink); border-radius: 10px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none; }
+.r-hue::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 34px; border: 3px solid #fff; border-radius: 8px; background: transparent; box-shadow: 0 0 0 2px #14213a; }
+.r-hue::-moz-range-thumb { width: 12px; height: 28px; border: 3px solid #fff; border-radius: 8px; background: transparent; box-shadow: 0 0 0 2px #14213a; }
 
 .r-chip {
   position: absolute; right: 6px; top: 4px; padding: 3px 10px;

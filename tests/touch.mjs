@@ -1,0 +1,51 @@
+// 터치 TV: 교사 화면(1920x1080)을 손가락 신호로만 다뤄요. 실행: node touch.mjs
+import { check, sleep, db, context, tc, current, startClass, endClass, join, path, HERE, finish, mkdir } from './setup.mjs';
+await mkdir(path.join(HERE, 'shots'), { recursive: true });
+const shot = (p, name) => p.screenshot({ path: path.join(HERE, `shots/${name}.png`) });
+const R = 'sci1/classes/6', until = async (fn, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(60); } return false; };
+const strokes = async (s = 's01') => Object.values((await db(`${R}/ink/1-1-01/${s}/teacher`)).data || {});
+const { tv, code } = await startClass(6);
+await tv.setViewportSize({ width: 1920, height: 1080 });
+const kid = await (await context({ hasTouch: true })).newPage(); await join(kid, code, 1);
+const cdp = await tc.newCDPSession(tv);
+await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 10 });
+const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+// 손가락을 떼자마자(0.3초 안) 다른 곳을 누르면 크롬이 그 누름을 흘려서, 사람처럼 조금 쉬어요.
+const drag = async (list, rest = 450) => { await send('touchStart', [list[0]]); for (const p of list.slice(1)) { await send('touchMove', [p]); await sleep(16); } await send('touchEnd', []); await sleep(rest); };
+const line = (x0, y0, x1, y1, n = 15) => Array.from({ length: n + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n]);
+const spot = async (l, fx = 0.5, fy = 0.5) => { const b = await l.boundingBox(); return [b.x + b.width * fx, b.y + b.height * fy]; };
+const tap = async (name) => { const p = await spot(tv.getByRole('button', { name, exact: true })); await send('touchStart', [p]); await sleep(40); await send('touchEnd', []); await sleep(250); };
+
+await tap('수업 화면 보기');
+check('터치', '수업 화면 보기', await until(async () => !(await tv.locator('.r-cover').count())));
+const small = await tv.locator('.r-row1 button:visible').evaluateAll((l) => l.filter((b) => b.getBoundingClientRect().height < 44).length);
+check('터치', '아래 단추가 모두 손가락으로 누를 만한 크기', small === 0, `44px보다 작은 단추 ${small}개`);
+await tap('펜'); await drag(line(400, 250, 900, 260));
+check('터치', '손가락으로 쓰기', await until(async () => (await strokes()).length === 1));
+await tap('모든 색');
+const field = tv.locator('.r-field'), box = tv.locator('.r-palette');
+const area = async (l) => { const b = await l.boundingBox(); return b.width * b.height / (1920 * 1080); };
+check('터치', '색판이 수업 화면을 많이 가리지 않음', (await area(box)) < 0.1, `${((await area(box)) * 100).toFixed(1)}%`);
+await drag([await spot(tv.locator('.r-hue'), 0.2), await spot(tv.locator('.r-hue'), 0.5), await spot(tv.locator('.r-hue'), 0.08)]);
+await drag([await spot(field, 0.5, 0.5), await spot(field, 0.7, 0.3), await spot(field, 0.95, 0.05)]);
+await shot(tv, 'touch-palette');
+await drag(line(400, 400, 900, 410)); await sleep(300);
+const c = (await strokes()).at(-1).color, [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+check('터치', '무지개 막대와 색판을 손가락으로 끌어 주황 계열을 고름', r > 200 && b < 80 && g < r, c);
+await tap('형광펜'); await drag(line(400, 550, 900, 560)); await shot(tv, 'touch-marker');
+check('터치', '형광펜 첫 색은 노랑', await until(async () => { const s = (await strokes()).at(-1); return s.hi && s.color === '#ffe500'; }));
+await tap('지우개'); await tap('크게 지우기');
+await send('touchStart', [[700, 480]]); await send('touchMove', [[702, 482]]); await shot(tv, 'touch-eraser'); await send('touchEnd', []); await sleep(400);
+check('터치', '큰 지우개로 두 획 사이를 문지르면 닿은 것만 지움', (await strokes()).length < 3, `${(await strokes()).length}획 남음`);
+await tap('전체 지우기'); await tap('정말 지울까요?');
+check('터치', '전체 지우기는 두 번 눌러야 지움', await until(async () => !(await strokes()).length));
+await tap('지우개');
+await tap('다음 슬라이드');
+check('터치', '다음 장으로 넘기고 학생도 따라옴', await until(async () => (await current(tv)) === 's02' && (await current(kid)) === 's02'));
+const z = () => tv.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.r-world')).transform).a), z0 = await z();
+await send('touchStart', [[900, 500], [1000, 500]]);
+for (let i = 1; i <= 12; i++) { await send('touchMove', [[900 - i * 15, 500], [1000 + i * 15, 500]]); await sleep(16); }
+await send('touchEnd', []); await sleep(400);
+check('터치', '두 손가락으로 벌려 확대', (await z()) > z0 * 1.5, `${((await z()) / z0).toFixed(1)}배`);
+await endClass(tv);
+await finish();

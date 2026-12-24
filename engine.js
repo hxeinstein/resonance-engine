@@ -15,7 +15,10 @@ const SHARED = {
   light: ['#7a3cc2', '#c2570c', '#0f766e', '#be185d'],
   dark: ['#c9a2ff', '#ffb066', '#5fe0cf', '#ff8fc4'],
 };
+// 형광펜: 노랑, 연두, 분홍, 하늘. 밝은 장에서도 어두운 장에서도 같은 색이에요.
+const MARKS = ['#ffe500', '#5dea2f', '#ff5fb7', '#2fc8ff'];
 const WIDTHS = [4, 8, 16];
+const RUBS = [8, 18, 48]; // 지우개 반지름
 
 // ---------- 작은 도구 ----------
 export function el(tag, props = {}, ...kids) {
@@ -126,7 +129,7 @@ function pencil(ctx, { color, width, hi, dash }) {
   ctx.strokeStyle = ctx.fillStyle = color;
   ctx.lineWidth = width;
   ctx.lineCap = ctx.lineJoin = 'round';
-  ctx.globalAlpha = hi ? 0.35 : 1;
+  ctx.globalAlpha = hi ? 0.45 : 1;
   ctx.setLineDash(dash ? [width * 1.5, width * 2.5] : []);
 }
 // '항상 이름 보기': 획이 시작된 곳에 쓴 학생 번호를 적어요.
@@ -1303,6 +1306,34 @@ export function sureButton(label, ask, act) {
   return button;
 }
 
+// ---------- 모든 색 고르기 ----------
+// 네모에서 진하기와 밝기를, 아래 무지개 막대에서 색을 골라요. pick('#rrggbb')
+const toHex = (h, s, v) => `#${[5, 3, 1].map((n) => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, '0'); }).join('')}`;
+const toHsv = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), v = Math.max(r, g, b), d = v - Math.min(r, g, b);
+  return [d ? 60 * (v === r ? ((g - b) / d + 6) % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4) : 0, v && d / v, v];
+};
+function palette(pick) {
+  let h = 0, s = 1, v = 1;
+  const knob = el('i'), field = el('div', { class: 'r-field', tabindex: '0', role: 'application', 'aria-label': '진하기와 밝기. 화살표로 옮겨요' }, knob);
+  const hue = el('input', { class: 'r-hue', type: 'range', min: '0', max: '359', 'aria-label': '무지개 색' });
+  const root = el('div', { class: 'r-palette', role: 'group', 'aria-label': '모든 색에서 고르기', hidden: true }, field, hue);
+  const draw = () => { field.style.backgroundColor = toHex(h, 1, 1); knob.style.cssText = `left:${s * 100}%;top:${(1 - v) * 100}%;background:${toHex(h, s, v)}`; hue.value = h; };
+  const done = () => { draw(); pick(toHex(h, s, v)); };
+  const move = (e) => { const b = field.getBoundingClientRect(); s = clamp((e.clientX - b.left) / b.width, 0, 1); v = 1 - clamp((e.clientY - b.top) / b.height, 0, 1); done(); };
+  field.addEventListener('pointerdown', (e) => { e.preventDefault(); field.setPointerCapture(e.pointerId); move(e); });
+  field.addEventListener('pointermove', (e) => { if (field.hasPointerCapture(e.pointerId)) move(e); });
+  // 검정이나 회색에서 무지개 막대를 움직이면 색이 안 바뀐 것처럼 보여서, 또렷한 색으로 올려 줘요.
+  hue.addEventListener('input', () => { h = Number(hue.value); if (s < 0.15) s = 1; if (v < 0.35) v = 1; done(); });
+  root.addEventListener('keydown', (e) => {
+    e.stopPropagation(); // 화살표로 슬라이드가 넘어가지 않게
+    const go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (!go || e.target !== field) return;
+    e.preventDefault(); s = clamp(s + go[0] * 0.05, 0, 1); v = clamp(v + go[1] * 0.05, 0, 1); done();
+  });
+  return { root, set(hex) { const was = h; [h, s, v] = toHsv(hex); if (!s) h = was; h = Math.min(359, Math.round(h)); draw(); } };
+}
+
 // ---------- 펜·글상자 ----------
 const NOTE_SIZES = [32, 44, 64];
 
@@ -1315,9 +1346,12 @@ export function penTools(view, bar, db, { tools: kinds = ['pen', 'marker', 'eras
   view.onfit = () => { view.size(live); view.aim(ctx); };
   view.onplace = () => { if (pointer === null) view.wipe(ctx); };
 
-  let tone = 0, step = 1, dash = false, pointer = null, raw = [], slide = null, rubbed = null, aim = null;
-  const inks = () => (db.goal()?.shared ? SHARED : PENS)[view.theme];
-  const color = () => inks()[tone];
+  let step = 1, reach = 1, dash = false, pointer = null, raw = [], slide = null, rubbed = null, aim = null;
+  // 고른 색은 펜(글상자도 같이)과 형광펜이 따로 기억해요. 숫자는 기본색 자리, 글자는 모든 색에서 고른 색이에요.
+  const chosen = { pen: 0, marker: 0 }, own = { pen: null, marker: null };
+  const kind = () => (view.tool === 'marker' ? 'marker' : 'pen');
+  const inks = () => (view.tool === 'marker' ? MARKS : (db.goal()?.shared ? SHARED : PENS)[view.theme]);
+  const color = () => { const c = chosen[kind()]; return typeof c === 'string' ? c : inks()[c]; };
   const drawing = () => view.tool === 'pen' || view.tool === 'marker';
   const style = () => (view.tool === 'marker'
     ? { color: color(), width: WIDTHS[step] * 4, hi: true }
@@ -1340,7 +1374,16 @@ export function penTools(view, bar, db, { tools: kinds = ['pen', 'marker', 'eras
   const parts = [sep(), ...toolButtons, sep(), undo, redo];
   bar.row.append(...parts);
 
-  const colors = PENS.light.map((_, i) => el('button', { class: 'r-color', type: 'button', 'aria-label': `색 ${i + 1}`, onclick: () => { tone = i; paint(); } }, el('span', { class: 'r-dot' })));
+  const colors = PENS.light.map((_, i) => el('button', { class: 'r-color', type: 'button', 'aria-label': `색 ${i + 1}`, onclick: () => { chosen[kind()] = i; wheel.root.hidden = true; paint(); } }, el('span', { class: 'r-dot' })));
+  const wheel = palette((hex) => { chosen[kind()] = own[kind()] = hex; paint(); });
+  const more = el('button', { class: 'r-color r-more', type: 'button', 'aria-label': '모든 색', title: '모든 색', onclick: () => {
+    const k = kind();
+    if (!wheel.root.hidden) { wheel.root.hidden = true; paint(); return; }
+    if (own[k]) chosen[k] = own[k]; // 전에 고른 색이 있으면 그 색부터
+    wheel.set(color()); wheel.root.hidden = false; paint();
+  } }, el('span', { class: 'r-dot' }, el('i')));
+  const rubs = RUBS.map((_, i) => el('button', { class: 'r-color', type: 'button', 'aria-label': `${['작게', '보통', '크게'][i]} 지우기`, title: `${['작게', '보통', '크게'][i]} 지우기`, onclick: () => { reach = i; paint(); } },
+    el('span', { style: `display:block;width:${[10, 18, 28][i]}px;height:${[10, 18, 28][i]}px;border:3px solid currentColor;border-radius:50%` })));
   const widths = WIDTHS.map((_, i) => el('button', { class: 'r-color', type: 'button', 'aria-label': `굵기 ${['가늘게', '보통', '굵게'][i]}`, onclick: () => { step = i; paint(); } },
     el('span', { style: `display:block;width:24px;height:${[2, 5, 10][i]}px;border-radius:5px;background:currentColor` })));
   const dashed = el('button', { type: 'button', onclick: () => { dash = !dash; paint(); } }, '점선');
@@ -1351,12 +1394,16 @@ export function penTools(view, bar, db, { tools: kinds = ['pen', 'marker', 'eras
     for (const [k, d] of view.texts()) if (ok(k, d)) back[k] = d;
     if (Object.keys(back).length) act(page(), Object.fromEntries(Object.keys(back).map((k) => [k, null])), back);
   });
-  const extra = el('div', { class: 'r-row2', hidden: true }, ...colors, ...widths, dashed, clear);
+  const extra = el('div', { class: 'r-row2', hidden: true }, wheel.root, ...colors, more, ...rubs, ...widths, dashed, clear);
   bar.prepend(extra);
 
   function paint() {
     for (const b of toolButtons) b.setAttribute('aria-pressed', view.tool === b.tool);
-    colors.forEach((b, i) => { b.firstChild.style.background = inks()[i]; b.setAttribute('aria-pressed', tone === i); b.hidden = view.tool === 'eraser' || view.tool === 'memo'; });
+    colors.forEach((b, i) => { b.firstChild.style.background = inks()[i]; b.title = view.tool === 'marker' ? ['노랑', '연두', '분홍', '하늘'][i] : ''; b.setAttribute('aria-pressed', chosen[kind()] === i); b.hidden = view.tool === 'eraser' || view.tool === 'memo'; });
+    more.hidden = colors[0].hidden;
+    more.setAttribute('aria-pressed', typeof chosen[kind()] === 'string'); more.setAttribute('aria-expanded', !wheel.root.hidden);
+    more.querySelector('i').style.background = own[kind()] || 'transparent';
+    rubs.forEach((b, i) => { b.setAttribute('aria-pressed', reach === i); b.hidden = view.tool !== 'eraser'; });
     widths.forEach((b, i) => { b.setAttribute('aria-pressed', step === i); b.hidden = view.tool === 'eraser'; });
     dashed.hidden = view.tool !== 'pen';
     dashed.setAttribute('aria-pressed', dash);
@@ -1366,7 +1413,7 @@ export function penTools(view, bar, db, { tools: kinds = ['pen', 'marker', 'eras
     live.classList.toggle('r-drawing', drawing() || view.tool === 'eraser');
     view.noteLayer.classList.toggle('r-edit', view.tool === 'text' || view.tool === 'memo');
   }
-  view.toolListeners.push(() => { finishNote(); cancel(); clear.reset(); paint(); });
+  view.toolListeners.push(() => { finishNote(); cancel(); clear.reset(); wheel.root.hidden = true; paint(); });
   view.listeners.push(() => { if (edit && edit.slide !== view.id) finishNote(); if (slide !== view.id) cancel(); clear.reset(); paint(); });
 
   // ----- 획 -----
@@ -1375,17 +1422,28 @@ export function penTools(view, bar, db, { tools: kinds = ['pen', 'marker', 'eras
     rubbed = null; pointer = null; raw = [];
     view.wipe(ctx);
   }
+  const radius = () => RUBS[reach] / Math.min(view.view.z, 1.5);
+  // 지우는 동안 지우개 크기를 동그라미로 보여요.
+  let ringed = null;
+  const ring = (at) => {
+    const r = radius(), pad = r + 4;
+    if (ringed) ctx.clearRect(ringed[0] - pad, ringed[1] - pad, pad * 2, pad * 2);
+    ringed = at;
+    ctx.globalAlpha = 1; ctx.setLineDash([]); ctx.beginPath(); ctx.arc(...at, r, 0, 7);
+    ctx.fillStyle = 'rgba(139, 149, 168, .3)'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#5b6476'; ctx.stroke();
+  };
   const rub = (from, to) => {
-    const gone = {};
+    const gone = {}, r = radius();
     for (const [id, s] of view.strokes(slide)) {
       if (!db.own(id, s.data)) continue;
-      const reach = 14 / Math.min(view.view.z, 1.5) + s.width / 2, p = s.points;
-      if (p.some((q, i) => segDist(q, from, to) < reach || (i > 0 && segDist(to, p[i - 1], q) < reach))) gone[id] = s.data;
+      const near = r + s.width / 2, p = s.points;
+      if (p.some((q, i) => segDist(q, from, to) < near || (i > 0 && segDist(to, p[i - 1], q) < near))) gone[id] = s.data;
     }
     for (const n of view.noteLayer.children) {
       const x = n.offsetLeft, y = n.offsetTop, d = view.texts(slide).get(n.dataset.note);
       if (!d || !db.own(n.dataset.note, d)) continue;
-      if (to[0] > x && to[0] < x + n.offsetWidth && to[1] > y && to[1] < y + n.offsetHeight) gone[n.dataset.note] = d;
+      if (Math.hypot(to[0] - clamp(to[0], x, x + n.offsetWidth), to[1] - clamp(to[1], y, y + n.offsetHeight)) < r) gone[n.dataset.note] = d;
     }
     const keys = Object.keys(gone);
     if (!keys.length) return;
@@ -1402,8 +1460,9 @@ export function penTools(view, bar, db, { tools: kinds = ['pen', 'marker', 'eras
     live.setPointerCapture(pointer);
     slide = view.id;
     raw = [view.spot(e)];
-    if (view.tool === 'eraser') { rubbed = {}; rub(raw[0], raw[0]); return; }
+    if (!wheel.root.hidden) { wheel.root.hidden = true; paint(); }
     view.aim(ctx);
+    if (view.tool === 'eraser') { rubbed = {}; ringed = null; rub(raw[0], raw[0]); ring(raw[0]); return; }
     pencil(ctx, style());
     ctx.setLineDash([]);
     if (view.tool === 'marker') return;
@@ -1416,7 +1475,7 @@ export function penTools(view, bar, db, { tools: kinds = ['pen', 'marker', 'eras
     let last = raw[raw.length - 1];
     if (view.tool === 'eraser') {
       for (const p of points) { rub(last, p); last = p; }
-      raw = [last];
+      raw = [last]; ring(last);
       return;
     }
     const from = raw.length - 1;

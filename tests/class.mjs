@@ -65,13 +65,30 @@ await tool('굵기 굵게'); await tool('점선'); await draw(tv, [200, 200, 600
 await tool('점선'); await tool('굵기 가늘게'); await draw(tv, [200, 300, 600, 310]);
 await tool('형광펜'); await tool('색 2'); await draw(tv, [200, 400, 600, 410]); await sleep(400);
 let s = await strokes('s02');
-check('펜', '점선·굵기·형광펜이 저장됨', s.length === 3 && s[0].dash && s[0].width === 16 && !s[1].dash && s[1].width === 4 && s[2].hi === true && s[2].color === '#d92d20', s.map((k) => `${k.hi ? '형광 ' : ''}${k.dash ? '점선 ' : ''}${k.width}`).join(' / '));
+check('펜', '점선·굵기·형광펜이 저장됨', s.length === 3 && s[0].dash && s[0].width === 16 && !s[1].dash && s[1].width === 4 && s[2].hi === true && s[2].color === '#5dea2f', s.map((k) => `${k.hi ? '형광 ' : ''}${k.dash ? '점선 ' : ''}${k.width}`).join(' / '));
 const p1 = await inkPixels(tv), p2 = await inkPixels(kids[0]);
+check('펜', '형광펜 기본색은 형광색 네 가지, 펜 색과 따로 기억', (await tv.locator('.r-color[aria-pressed=true]').first().getAttribute('title')) === '연두' && (await tv.locator('.r-row2 .r-color .r-dot').evaluateAll((l) => l.slice(0, 4).map((n) => n.style.background))).join('|') === 'rgb(255, 229, 0)|rgb(93, 234, 47)|rgb(255, 95, 183)|rgb(47, 200, 255)');
 check('펜', '학생 화면에도 똑같이', Math.abs(p1 - p2) < p1 * 0.05, `${p1} / ${p2}px`);
 await tool('되돌리기'); await sleep(300);
 check('되돌리기', '마지막 획이 사라짐', (await strokes('s02')).length === 2);
 await tool('다시하기'); await sleep(300);
 check('되돌리기', '다시하기로 돌아옴', (await strokes('s02')).length === 3);
+// 모든 색 고르기와 지우개 크기
+await tool('모든 색'); const field = tv.locator('.r-field'), fb = await field.boundingBox();
+await tv.locator('.r-hue').evaluate((n) => { n.value = 280; n.dispatchEvent(new Event('input', { bubbles: true })); });
+await tv.mouse.click(fb.x + fb.width * 0.9, fb.y + fb.height * 0.3); await shot(tv, 'palette-marker');
+await draw(tv, [900, 150, 1100, 160]); await sleep(400);
+const wild = (await strokes('s02')).at(-1).color;
+check('펜', '무지개에서 고른 색으로 칠해지고, 쓰기 시작하면 색판이 닫힘', /^#[0-9a-f]{6}$/.test(wild) && wild !== '#5dea2f' && !(await field.isVisible()), wild);
+await tool('되돌리기'); await tool('펜'); await sleep(200);
+check('펜', '펜은 원래 고른 색 그대로', (await tv.locator('.r-color[aria-label="색 1"]').getAttribute('aria-pressed')) === 'true');
+await tool('지우개'); await shot(tv, 'eraser');
+check('지우개', '크기 세 가지와 전체 지우기가 보임', (await tv.locator('.r-row2 button:visible').count()) === 4);
+const rubAt = async (y) => { await tv.mouse.move(400, y); await tv.mouse.down(); await tv.mouse.move(430, y, { steps: 4 }); await tv.mouse.up(); await sleep(400); return (await strokes('s02')).length; };
+await tool('작게 지우기'); const small = await rubAt(245);
+await tool('크게 지우기'); const big = await rubAt(245);
+check('지우개', '같은 자리에서 작게는 안 닿고 크게는 지움', small === 3 && big < 3, `작게 ${small}획 남음, 크게 ${big}획 남음`);
+await tool('되돌리기'); await tool('보통 지우기'); await tool('지우개');
 await tool('지우개'); await tv.mouse.move(400, 180); await tv.mouse.down(); await tv.mouse.move(400, 440, { steps: 20 }); await tv.mouse.up(); await sleep(300);
 check('되돌리기', '지우개로 지운 세 획을 한 번에 되돌림', (await strokes('s02')).length === 0 && (await tool('되돌리기'), await sleep(300), (await strokes('s02')).length === 3));
 
