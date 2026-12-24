@@ -1,10 +1,23 @@
 // 터치 TV: 교사 화면(1920x1080)을 손가락 신호로만 다뤄요. 실행: node touch.mjs
-import { check, sleep, db, context, tc, current, startClass, endClass, join, path, HERE, finish, mkdir } from './setup.mjs';
+import { check, sleep, db, context, tc, panel, current, startClass, endClass, join, path, HERE, finish, mkdir } from './setup.mjs';
 await mkdir(path.join(HERE, 'shots'), { recursive: true });
 const shot = (p, name) => p.screenshot({ path: path.join(HERE, `shots/${name}.png`) });
 const R = 'sci1/classes/6', until = async (fn, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(60); } return false; };
 const strokes = async (s = 's01') => Object.values((await db(`${R}/ink/1-1-01/${s}/teacher`)).data || {});
-const { tv, code } = await startClass(6);
+await panel.setViewportSize({ width: 1600, height: 900 });
+const { tv, code } = await startClass(6, true);
+// 조작판 오른쪽: 수업 중에는 꼭 쓰는 것만
+const side = async () => (await panel.locator('.t-side button:visible, .t-side select:visible, .t-side textarea:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+const few = await side();
+check('조작판', '수업 중 오른쪽에는 세 가지만', few.length === 3 && few[0] === '수업 화면 보기' && few[1] === '수업 끝' && few[2].startsWith('더 보기'), few.join(' / '));
+const fits = () => panel.evaluate(() => document.querySelector('.t-side').getBoundingClientRect().bottom <= innerHeight);
+check('조작판', '스크롤 없이 한눈에 보임', await fits());
+await shot(panel, 'side-short');
+await panel.getByRole('button', { name: '더 보기' }).click(); await shot(panel, 'side-more');
+check('조작판', "'더 보기'에 차시·함께보기·코드 크게·발표 화면·공지가 있음", ((all) => ['함께보기', '확대 같이 보기', '코드 크게', '발표 화면 열기', '명단 고치기'].every((w) => all.includes(w)))((await side()).join()), (await side()).join(' / ').slice(0, 160));
+await panel.getByRole('switch', { name: /^함께보기/ }).click(); await panel.getByRole('button', { name: '더 보기' }).click();
+check('조작판', '접어 두어도 함께보기를 끈 것은 알려 줌', await until(async () => (await panel.locator('.t-odd').innerText()).includes('함께보기가 꺼져')));
+await db(`${R}/session/together`, 'PUT', null);
 await tv.setViewportSize({ width: 1920, height: 1080 });
 const kid = await (await context({ hasTouch: true })).newPage(); await join(kid, code, 1);
 const cdp = await tc.newCDPSession(tv);

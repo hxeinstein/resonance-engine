@@ -69,6 +69,9 @@
   .t-side textarea { width: 100%; padding: 10px; border: 1px solid var(--r-line); border-radius: 10px; background: #fff; color: inherit; font: 500 16px/1.4 var(--r-font); resize: vertical; }
   .t-switch { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 52px; padding: 0 16px; border: var(--r-bd); border-radius: 10px; background: #f6eee3; color: inherit; font: 700 18px/1 var(--r-font); cursor: pointer; }
   .t-switch[aria-checked="true"] { background: var(--r-key); }
+  .t-more { margin-top: 14px; min-height: 46px; } .t-more b { color: var(--r-main); font: 600 15px/1 var(--r-font); }
+  .t-odd { color: #b42318; font-weight: 600; } .t-odd:empty { display: none; }
+  .t-main2 .r-btn { min-height: 56px; font-size: 18px; } .t-rest > section { margin-top: 20px; } .t-classes[hidden] { display: none; }
   .t-last { margin: 8px 0; color: var(--r-sub); }
   .t-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .t-row .r-btn { flex: 1; }
@@ -176,7 +179,7 @@ function panel(user) {
   const msg = el('p', { class: 'r-msg', role: 'alert' });
   const guard = (fn) => async () => { msg.textContent = ''; try { await fn(); } catch (e) { console.error(e); msg.textContent = '처리하지 못했어요. 인터넷과 로그인 상태를 확인해 주세요.'; } };
 
-  const classes = el('div', { class: 't-classes' });
+  const className = el('h2', {}, '반'), classes = el('div', { class: 't-classes' });
   for (let i = 1; i <= CLASSES; i++) classes.append(el('button', { type: 'button', 'aria-pressed': 'false', onclick: () => choose(i) }, `${i}반`));
 
   const lessonPick = el('select', { 'aria-label': '차시', onchange: guard(async () => {
@@ -214,9 +217,14 @@ function panel(user) {
     await finish(cls, session.code);
   }) }, '수업 끝');
   const waitButton = el('button', { class: 'r-btn', type: 'button', onclick: guard(() => fb.db.update(room(cls, 'session'), { wait: session.wait ? null : true, showCode: null })) });
-  const during = el('section', { hidden: true }, joint, jointNote, zoomJoint, zoomNote, el('h2', { style: 'margin-top:16px' }, '수업 코드'), code, el('div', { class: 't-row' }, waitButton,
-    el('button', { class: 'r-btn', type: 'button', onclick: guard(() => fb.db.set(room(cls, 'session/showCode'), session.showCode ? null : true)) }, '코드 크게'),
-    el('button', { class: 'r-btn', type: 'button', onclick: () => openTv() }, '발표 화면 열기'), end));
+  const showCode = el('button', { class: 'r-btn', type: 'button', onclick: guard(() => fb.db.set(room(cls, 'session/showCode'), session.showCode ? null : true)) });
+  // 수업 중에는 꼭 쓰는 것만 보이고, 나머지는 '더 보기'를 눌러야 나와요. 접어 둔 것 가운데 평소와 다른 것은 글로 알려 줘요.
+  let wide = false;
+  const more = el('button', { class: 't-switch t-more', type: 'button', onclick: () => { wide = !wide; draw(); } }, el('span', {}, '더 보기'), el('b', {})), unusual = el('p', { class: 't-hint t-odd' });
+  const during = el('section', { hidden: true }, el('h2', {}, '수업 코드'), code, el('div', { class: 't-row t-main2' }, waitButton, end), more, unusual);
+  const extra = el('section', { hidden: true }, joint, jointNote, zoomJoint, zoomNote, el('div', { class: 't-row' }, showCode,
+    el('button', { class: 'r-btn', type: 'button', onclick: () => openTv() }, '발표 화면 열기')));
+  const rest = el('div', { class: 't-rest' });
 
   // 학생 칸은 누를 때만 보여요. 접어도 접속한 수와 나간 수는 보여요.
   const tally = el('span', {}, '학생'), foldWord = el('small', {}, '펼치기');
@@ -268,7 +276,8 @@ function panel(user) {
   left.append(screen, students);
   const tools = classTools({ fb, course, base, room, guard, left, screen, seatBox, seatFold: opener, seats, say: (t) => { msg.textContent = t; }, now: () => ({ cls, session, nums: roster.nums, list, offset }) });
   students.append(tools.row, seatBox, ...tools.boxes);
-  const main = el('main', { class: 't-main' }, left, el('div', { class: 't-side' }, el('section', {}, el('h2', {}, '반'), classes, msg), during, before, waiting));
+  const main = el('main', { class: 't-main' }, left, el('div', { class: 't-side' }, el('section', {}, className, classes, msg), during, rest));
+  rest.append(before, extra, waiting);
   const holder = el('div', { hidden: true });
   let other = null;
   const go = (i, want) => {
@@ -287,7 +296,7 @@ function panel(user) {
     main, holder);
 
   const screenUrl = (extra = '') => new URL(`lessons/${session.lesson}.html?live=tv&class=${cls}${extra}`, base).href;
-  function openTv() { if (!window.open(screenUrl(), 'resonance-tv')) msg.textContent = '팝업이 막혔어요. 주소창 옆에서 팝업을 허용해 주세요.'; }
+  function openTv() { if (!window.open(screenUrl(), 'resonance-tv')) msg.textContent = '팝업이 막혔어요. 주소창 옆에서 허용한 뒤 ‘더 보기’의 ‘발표 화면 열기’를 눌러 주세요.'; }
 
   // 수업 화면을 보여 준 자료는 이 반 학생이 수업 뒤에도 열 수 있어요. 그 전에는(대기 화면만 띄웠을 때도) 표시하지 않아요.
   let marked = '';
@@ -318,7 +327,12 @@ function panel(user) {
 
   function draw() {
     const live = !!session?.live;
-    during.hidden = students.hidden = !live;
+    if (!live) wide = false; // 새 수업은 늘 접힌 채 시작해요
+    during.hidden = students.hidden = extra.hidden = !live;
+    className.textContent = live ? `${cls}반 수업 중` : '반';
+    classes.hidden = live;
+    rest.hidden = live && !wide;
+    more.setAttribute('aria-expanded', String(wide)); more.lastChild.textContent = wide ? '접기 ▲' : '펼치기 ▼';
     before.hidden = !cls;
     waiting.hidden = !cls || (live && !session.wait);
     start.hidden = last.hidden = live;
@@ -337,6 +351,9 @@ function panel(user) {
     zoomJoint.lastChild.textContent = session.zoomTogether ? '켜짐' : '꺼짐';
     zoomNote.textContent = session.zoomTogether ? '학생 화면이 선생님과 같은 곳을 같은 배율로 보여 줘요.' : '확대는 학생이 각자 해요. TV는 늘 선생님을 따라와요.';
     waitButton.textContent = session.wait ? '수업 화면 보기' : '대기 화면 띄우기';
+    waitButton.classList.toggle('r-primary', !!session.wait);
+    showCode.textContent = session.showCode ? '코드 내리기' : '코드 크게';
+    unusual.textContent = wide ? '' : [session.together === false && '함께보기가 꺼져 있어요', session.together !== false && session.zoomTogether && '확대 같이 보기가 켜져 있어요', session.showCode && '코드를 크게 띄웠어요'].filter(Boolean).join(' · ');
     drawSeats();
     tools.draw();
     if (!screen.querySelector('iframe')) screen.append(el('iframe', { title: '발표 화면과 같은 화면', src: screenUrl('&panel=1') }));

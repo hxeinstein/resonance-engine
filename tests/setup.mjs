@@ -108,12 +108,13 @@ check('④', '다른 구글 계정은 조작판에 못 들어감', true, '안내
 await signIn(panel, 'teacher@example.com');
 
 let klass = 1;
-async function startClass(n) {
+async function startClass(n, plain = false) {
   klass = n;
   await panel.getByRole('button', { name: `${n}반`, exact: true }).click();
   const [tv] = await Promise.all([tc.waitForEvent('page'), panel.getByRole('button', { name: '수업 시작' }).click()]);
   await tv.locator('.r-cover b').waitFor();
   const code = await tv.locator('.r-cover b').innerText();
+  if (!plain) await panel.getByRole('button', { name: '더 보기' }).click(); // 함께보기, 차시, 공지는 접혀 있어요
   return { tv, code };
 }
 async function endClass(tv) {

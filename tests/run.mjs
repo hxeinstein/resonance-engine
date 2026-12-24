@@ -59,7 +59,7 @@ check('②', '학생 화면에도 같은 필기', (await Promise.all(students.ma
 await students[0].screenshot({ path: path.join(HERE, 'shots/student-ink.png') });
 
 await tv.getByRole('button', { name: '지우개' }).click();
-await tv.mouse.move(500, 480); await tv.mouse.down(); await tv.mouse.move(500, 548, { steps: 8 }); await tv.mouse.up();
+await tv.mouse.move(500, 480); await tv.mouse.down(); await tv.mouse.move(500, 532, { steps: 8 }); await tv.mouse.up();
 await sleep(400);
 check('기능', '지우개는 획 하나만 지움', Object.keys((await db('sci1/classes/1/ink/1-1-01/s02/teacher')).data || {}).length === 1, '2획 → 1획');
 
