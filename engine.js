@@ -1561,16 +1561,17 @@ async function home(box) {
   }
 
   const list = el('div', { role: 'tabpanel' });
+  let opened = {}; // 이 반 수업에서 연 자료. 학생은 여기 있는 것만 열 수 있어요
   const fillList = (known) => {
     let n = 0;
     list.replaceChildren(...course.units.map((u) => el('section', { class: 'r-unit' },
       el('h2', {}, u.title),
       el('ol', {}, ...u.lessons.map((l) => {
-        const game = l.kind === 'escape', cells = [el('span', {}, game ? '★' : String(++n)), el('strong', {}, l.title), el('em', {}, l.ready ? (game ? '방탈출' : `${l.pages}쪽`) : known ? '준비 중' : '…')];
-        return el('li', {}, l.ready ? el('a', { class: 'r-row', href: lessonUrl(base, l.id) }, ...cells) : el('div', { class: 'r-row' }, ...cells));
+        const game = l.kind === 'escape', shut = l.ready && !l.fixed && student && !opened[l.id], cells = [el('span', {}, game ? '★' : String(++n)), el('strong', {}, l.title), el('em', {}, shut ? (known ? '수업 뒤에 열려요' : '…') : l.ready ? (game ? '방탈출' : `${l.pages}쪽`) : known ? '준비 중' : '…')];
+        return el('li', {}, l.ready && !shut ? el('a', { class: 'r-row', href: lessonUrl(base, l.id) }, ...cells) : el('div', { class: 'r-row' }, ...cells));
       })))));
   };
-  const stockUp = async (fb) => { shelf.markReady(course, await shelf.readShelf(fb, course)); fillList(true); };
+  const stockUp = async (fb) => { if (student) opened = (await fb.db.get(fb.at(`${course.id}/classes/${student.cls}/opened`))).val() || {}; shelf.markReady(course, await shelf.readShelf(fb, course)); fillList(true); };
   fillList(false);
   const soon = el('div', { class: 'r-empty', role: 'tabpanel', hidden: true }, '문제풀이는 준비 중이에요.');
   const pocket = el('div', { role: 'tabpanel', hidden: true });
@@ -1634,7 +1635,8 @@ async function shell() {
     let html;
     try { html = await store.readMaterial(fb, course, id); } catch (e) {
       if (role !== 'student' || !/permission.denied/i.test(`${e.code} ${e.message}`)) throw e;
-      if (await acc.guard(course, { leave: goHome(base) })) throw e; // 로그인이 풀렸으면 첫 화면으로 가요
+      // 로그인이 풀렸으면 첫 화면으로 가고, 아니면 아직 수업에서 열지 않은 자료예요.
+      if (await acc.guard(course, { leave: goHome(base) })) cover('아직 수업에서 열지 않은 자료예요.', el('small', {}, '우리 반이 수업한 뒤에 볼 수 있어요.'), homeLink());
       return;
     }
     if (!html) { cover(`${lessonInfo(ctx).title || '이'} 자료는 아직 준비 중이에요.`, homeLink()); return; }

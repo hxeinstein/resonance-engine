@@ -25,6 +25,7 @@ const tries = [
   ['자료 배부하기', 'PUT', 'sci1/classes/1/handouts/h1', { lesson: '1-1-01', groupSet: 'm1', assign: { 1: 'a' }, made: now }], ['자료 필기 읽기', 'GET', 'sci1/classes/1/handoutInk/h1/1/1'], ['자료 더하기', 'PUT', 'sci1/classes/1/extras/1-1-01/x', { kind: 'web', url: 'https://example.com', title: 'a', at: now }],
   ['수업자료 받기 1', 'GET', 'materials/sci1/1-1-01'], ['수업자료 받기 2', 'GET', 'materials/sci1/1-1-02'], ['방탈출 받기', 'GET', 'materials/sci1/1-1-esc'], ['수업자료 전체 받기', 'GET', 'materials'], ['과목 자료 받기', 'GET', 'materials/sci1'],
   ['수업자료 바꾸기', 'PUT', 'materials/sci1/1-1-01', 'x'], ['수업자료 지우기', 'DELETE', 'materials/sci1/1-1-01'], ['자료 목록 읽기', 'GET', 'shelf/sci1'], ['자료 목록 바꾸기', 'PUT', 'shelf/sci1/1-1-01', { name: 'x' }],
+  ['수업에서 연 자료 보기', 'GET', 'sci1/classes/1/opened'], ['자료 스스로 열기', 'PUT', 'sci1/classes/1/opened/1-1-esc', now],
   ['방탈출 기록 읽기', 'GET', 'sci1/classes/1/escape/1-1-esc'], ['방탈출 저장 쓰기', 'PUT', 'sci1/classes/1/escape/1-1-esc/state/1', '{}'], ['방탈출 답 쓰기', 'PUT', 'sci1/classes/1/escape/1-1-esc/log/x', { q: 'x1', ok: true, wrong: '[]', g: 1, at: now }], ['비밀 창고 답 쓰기', 'PUT', 'sci1/classes/1/escape/1-1-esc/team/m1/1/votes/1/x1', { a: 'x', n: 1 }], ['방탈출 끝내기', 'PUT', 'sci1/classes/1/session/finish', true], ['영상 자리 바꾸기', 'PUT', 'sci1/classes/1/session/tube', { id: 'x' }],
   ['인원수 바꾸기', 'PUT', 'sci1/roster/1/count', 3], ['명단 읽기', 'GET', 'sci1/roster/1'], ['번호 빼기', 'PUT', 'sci1/roster/1/out/3', true],
 ];

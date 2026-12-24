@@ -74,7 +74,7 @@ const h = await fresh(phone);
 await login(h, 3);
 await h.getByRole('tab', { name: '나의 통통 과학 주머니' }).click(); await h.locator('.r-pocket').first().waitFor();
 const list = (await h.locator('.r-pocket').allInnerTexts()).map((x) => x.replace(/\s+/g, ' '));
-check('주머니', '수업한 활동지와 쓸 수 있는지가 보임', list.length === 2 && /규모 정하기 3칸 썼어요 쓸 수 있음$/.test(list[0]) && /보기만 · 수업 중에만/.test(list[1]), list.join(' / '));
+check('주머니', '수업한 활동지와 쓸 수 있는지가 보임', list.length === 2 && /규모 정하기 3칸 썼어요 쓸 수 있음$/.test(list[0]) && /쓸 수 있음$/.test(list[1]), list.join(' / '));
 check('주머니', '휴대폰에서 가로로 넘치지 않음', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 await shot(h, 'pocket');
 await h.locator('.r-pocket').first().click(); await h.waitForURL(/#s04/);
@@ -86,7 +86,7 @@ check('집에서', '같은 곳에 이어서 저장', await until(async () => (aw
 check('집에서', '휴대폰에서는 큰 글쓰기 창으로 쓰고, 닫으면 활동지에도 보임', await h.locator('.r-write').isVisible() && (await h.getByRole('button', { name: '다 썼어요' }).click(), await cell(h, 's04-order').innerText()).endsWith('(46억 년)') && !(await h.locator('.r-write').count()));
 await shot(h, 'home-write');
 await h.goto(`${LESSON}#s05`); await h.reload();
-check('집에서', '수업 중 활동지는 보기만', await until(async () => (await cell(h, 's05-sum').innerText()) === '마지막 순간' && (await badge(h)).includes('수업 중에만')) && (await cell(h, 's05-sum').getAttribute('contenteditable')) === 'false');
+check('집에서', '수업 중 활동지도 수업 뒤에 고칠 수 있음', await until(async () => (await cell(h, 's05-sum').innerText()) === '마지막 순간' && (await cell(h, 's05-sum').getAttribute('contenteditable')) !== 'false'));
 const tab2 = await h.context().newPage(); await tab2.goto(LESSON);
 check('집에서', '브라우저를 닫고 새로 열면 다시 로그인', await until(() => tab2.locator('.r-cover .r-login').isVisible())); await tab2.close();
 

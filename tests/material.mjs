@@ -9,7 +9,7 @@ const SHOTS = process.env.SHOTS; // 화면 사진은 저장소 밖의 폴더에�
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 const until = async (fn, ms = 12000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { try { v = await fn(); if (v) return v; } catch { /* 아직 */ } await sleep(150); } return v; };
 const S = 'sci1/classes/2', session = async (k = '') => (await db(`${S}/session${k && `/${k}`}`)).data;
-const only = process.env.ONLY?.split(',') || ['store', '1-1-01', '1-1-02', 'tube', 'escape'], first = only.includes('1-1-02') && !only.includes('1-1-01') ? '1-1-02' : '1-1-01'; // ONLY=tube 처럼 나눠서 함께 돌릴 수 있어요;
+const only = process.env.ONLY?.split(',') || ['store', '1-1-01', '1-1-02', 'tube', 'escape', 'lock'], first = only.includes('1-1-02') && !only.includes('1-1-01') ? '1-1-02' : '1-1-01'; // ONLY=tube 처럼 나눠서 함께 돌릴 수 있어요;
 
 // ---------- 자료 올리기 ----------
 await panel.getByRole('button', { name: '자료', exact: true }).click();
@@ -50,6 +50,25 @@ addEventListener('message', (e) => { let m; try { m = JSON.parse(e.data); } catc
 <\/script>`;
 const tubeRoute = (c, adSec, lag) => c.route('https://www.youtube.com/embed/**', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: fakeTube(adSec, lag) }));
 const kids = [];
+// ---------- 수업 전 잠금 ----------
+const ALL = ['1-1-01', '1-1-02', '1-1-esc'];
+const reads = (page) => page.evaluate(async (ids) => { const { connect } = await import('/resonance-engine/engine.js'); const fb = await connect('student'), out = []; for (const id of ids) try { out.push((await fb.db.get(fb.at(`materials/sci1/${id}`))).exists() ? 'O' : '-'); } catch { out.push('X'); } return out.join(''); }, ALL);
+const openedNow = async () => Object.keys((await db(`${S}/opened`)).data || {}).sort().join();
+const visit = async (page, id) => { await page.goto(`${SITE}/resonance-sci1/lessons/${id}.html`); return until(() => page.evaluate(() => (document.body.innerText.includes('아직 수업에서 열지 않은 자료예요') ? '잠김' : (window._escape || document.querySelector('.slide.r-on')) && !document.querySelector('.r-first') ? '열림' : ''))); };
+let early, other;
+if (only.includes('lock')) {
+  early = await (await context()).newPage(); other = await (await context()).newPage();
+  await login(early, 5, { cls: 2 }); await login(other, 1, { cls: 3 });
+  await early.getByText('수업 뒤에 열려요').first().waitFor();
+  check('잠금', '수업 전: 첫 화면에 이름만 보이고 누를 수 없음', (await early.getByText('수업 뒤에 열려요').count()) === 3 && !(await early.locator('a.r-row').count()));
+  await shot(early, 'lock-1-수업전');
+  check('잠금', '수업 전: 데이터베이스가 세 자료 모두 거절', (await reads(early)) === 'XXX', await reads(early));
+  const mark = await early.evaluate(async () => { const { connect } = await import('/resonance-engine/engine.js'); const fb = await connect('student'); try { await fb.db.set(fb.at('sci1/classes/2/opened/1-1-esc'), 1); return '써짐'; } catch { return '막힘'; } });
+  check('잠금', '학생이 스스로 열림 표시를 쓰지 못함', mark === '막힘', mark);
+  const v = []; for (const id of ALL) v.push(await visit(early, id));
+  check('잠금', '수업 전: 주소로 바로 들어가도 잠김 안내', v.every((x) => x === '잠김'), v.join());
+  await shot(early, 'lock-2-주소로');
+}
 for (let i = 0; i < 4; i++) { const c = await context({ viewport: { width: 1280, height: 800 }, hasTouch: true }); if (only.includes('tube')) await tubeRoute(c, [9, 0, 0, 0][i], [900, 300, 1500, 300][i]); kids.push(await c.newPage()); }
 if (only.includes('tube')) await tubeRoute(tc, 3, 400);
 const pick = (id) => panel.getByLabel('차시', { exact: true }).selectOption(id);
@@ -57,6 +76,7 @@ await pick(first);
 const { tv, code } = await startClass(2);
 await tv.setViewportSize({ width: 1600, height: 900 });
 await Promise.all(kids.map((k, i) => join(k, code, i + 1)));
+if (only.includes('lock')) check('잠금', '대기 화면만 띄웠을 때는 열린 표시가 없음', (await openedNow()) === '', await openedNow());
 await tv.getByRole('button', { name: '수업 화면 보기' }).click();
 const now = (page) => page.evaluate(() => { const s = document.querySelector('.slide.r-on'); return s && { id: s.dataset.id, on: s.querySelectorAll('.rs-on').length, open: s.querySelectorAll('.rs-open').length, state: JSON.stringify(s._anim?.getState?.() ?? null), blanks: s.querySelectorAll('.box').length }; });
 const goSlide = async (id, step = null) => { await db(S, 'PATCH', { 'session/slide': id, 'session/step': step, 'session/open': null, 'session/anim': null, 'session/tube': null, 'session/tubeAsk': null }); await until(async () => (await now(tv))?.id === id && (await now(kids[0]))?.id === id); await sleep(250); };
@@ -121,7 +141,7 @@ if (only.some((x) => x.startsWith('1-1'))) {
     await cell.click(); await kids[0].keyboard.type('시험 답');
     check('차시', `${id}: 활동지에 쓰면 저장됨`, await until(async () => Object.values((await db(`${S}/sheets/${id}/${sheets[0].id}/1/blanks`)).data || {}).includes('시험 답')));
     const pocket = (await db(`${S}/pocket/${id}/slides`)).data;
-    check('차시', `${id}: 수업 뒤 활동지가 주머니에 '수업 뒤에도'로 들어감`, Object.values(pocket).some((p) => p.after), Object.entries(pocket).map(([k, v]) => `${k}${v.after ? '(뒤에도)' : ''}`).join(' '));
+    check('차시', `${id}: 활동지가 모두 주머니에 '수업 뒤에도'로 들어감`, Object.values(pocket).every((p) => p.after), Object.entries(pocket).map(([k, v]) => `${k}${v.after ? '(뒤에도)' : ''}`).join(' '));
   }
 }
 
@@ -228,10 +248,43 @@ if (only.includes('escape')) {
   const spy = await kids[0].evaluate(async () => { const { connect } = await import('/resonance-engine/engine.js'); const fb = await connect('student'), out = {}; for (const p of ['state/2', 'log', 'mark']) try { await fb.db.get(fb.at(`sci1/classes/2/escape/1-1-esc/${p}`)); out[p] = '읽힘'; } catch { out[p] = '막힘'; } return JSON.stringify(out); });
   check('방탈출', '학생은 다른 학생 기록과 통계를 못 읽음', !/읽힘/.test(spy), spy);
 }
+if (only.includes('lock')) {
+  check('잠금', '수업 화면을 보여 주면 그 자료만 열림', !!await until(async () => (await openedNow()).split(',').includes(first)), await openedNow());
+  if (!(await openedNow()).includes('esc')) {
+    check('잠금', '1-1-01 수업 중: 다음 차시와 방탈출은 거절', (await reads(kids[0])) === 'OXX', await reads(kids[0]));
+    await pick('1-1-esc'); for (const p of [tv, ...kids]) { await p.waitForURL(/1-1-esc/); await p.waitForFunction(() => window._escape); }
+    check('잠금', '방탈출 수업을 열면 학생 모두에게 열림', !!await until(async () => (await openedNow()) === '1-1-01,1-1-esc'), await openedNow());
+  }
+}
 await endClass(tv);
 await Promise.all(kids.map((k) => k.waitForURL(HOME + '**').catch(() => {})));
 await sleep(1500);
+if (only.includes('lock')) {
+  await db(`${S}/session/ended`, 'PUT', Date.now() - 61e3); // 끝난 뒤 1분의 마저 저장이 아니라, 주머니 쓰기로 되는지 봐요
+  check('잠금', '수업 뒤: 수업한 자료만 받음', (await reads(early)) === 'OXO', await reads(early));
+  const v = []; for (const id of ALL) v.push(await visit(early, id));
+  check('잠금', '수업 뒤: 1-1-01과 방탈출은 열리고 안 한 1-1-02는 잠김', v.join() === '열림,잠김,열림', v.join());
+  check('잠금', '수업하지 않은 다른 반은 여전히 거절', (await reads(other)) === 'XXX', await reads(other));
+  await early.goto(HOME); await early.locator('a.r-row').first().waitFor();
+  check('잠금', '수업 뒤: 첫 화면에서 수업한 것만 누를 수 있음', (await early.locator('a.r-row').count()) === 2 && (await early.getByText('수업 뒤에 열려요').count()) === 1);
+  await early.getByRole('tab', { name: '나의 통통 과학 주머니' }).click(); await early.locator('.r-pocket').first().waitFor();
+  const words = await early.locator('.r-pocket em').allInnerTexts();
+  check('주머니', '수업 뒤: 활동지를 모두 고칠 수 있음', words.length > 1 && words.every((x) => /쓸 수 있음/.test(x)), words.join(' / '));
+  await shot(early, 'lock-3-주머니');
+  const sheetIds = JSON.parse(shelf['1-1-01'].sheets).filter((x) => x.cells.length).map((x) => x.id), bad = [];
+  for (const id of sheetIds) {
+    await early.goto('about:blank'); await early.goto(`${SITE}/resonance-sci1/lessons/1-1-01.html#${id}`);
+    const cell = early.locator('.slide.r-on [data-blank][contenteditable]:not([contenteditable=false])').first();
+    await cell.click(); await early.keyboard.type('집에서 고침');
+    if (!await until(async () => JSON.stringify((await db(`${S}/sheets/1-1-01/${id}/5/blanks`)).data || {}).includes('집에서 고침'))) bad.push(id);
+  }
+  check('주머니', '수업 뒤: 활동지마다 고친 글이 저장됨', !bad.length, bad.join() || sheetIds.join());
+  await db(`${S}/pocket/1-1-01/until`, 'PUT', Date.now() - 1000); await sleep(500);
+  const late = await early.evaluate(async (id) => { const { connect } = await import('/resonance-engine/engine.js'); const fb = await connect('student'); try { await fb.db.set(fb.at(`sci1/classes/2/sheets/1-1-01/${id}/5/blanks/${id}-late`), 'x'); return '써짐'; } catch { return '막힘'; } }, sheetIds[0]);
+  check('주머니', '선생님이 마감하면 더 못 고침', late === '막힘', late);
+}
 if (only.includes('store')) {
+  for (const id of ALL) await db(`${S}/opened/${id}`, 'PUT', Date.now()); // 세 자료를 모두 수업한 반
   const home = await (await context({ hasTouch: true })).newPage();
   await login(home, 1);
   await home.locator('.r-row', { hasText: '방탈출' }).waitFor();
@@ -244,6 +297,6 @@ if (only.includes('store')) {
   check('차시', '집에서: 정한 장에서 열리고 수업 뒤 활동지에 쓸 수 있음', (await now(home)).id === 's26' && !!await until(() => home.locator('.slide.r-on [data-blank][contenteditable]:not([contenteditable=false])').count()));
   check('차시', '집에서도 소리는 꺼진 채 시작', (await home.evaluate(() => SOUND.mode())) === 2);
   await home.goto(`${SITE}/resonance-sci1/lessons/1-2-01.html`);
-  check('자료', '아직 안 올린 차시는 준비 중 안내', await until(() => home.getByText('아직 준비 중이에요').count()));
+  check('자료', '아직 안 올린 차시는 열리지 않고 안내가 나옴', await until(() => home.getByText('아직 수업에서 열지 않은 자료예요').count()));
 }
 await finish();

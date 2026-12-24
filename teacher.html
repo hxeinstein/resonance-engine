@@ -289,6 +289,15 @@ function panel(user) {
   const screenUrl = (extra = '') => new URL(`lessons/${session.lesson}.html?live=tv&class=${cls}${extra}`, base).href;
   function openTv() { if (!window.open(screenUrl(), 'resonance-tv')) msg.textContent = '팝업이 막혔어요. 주소창 옆에서 팝업을 허용해 주세요.'; }
 
+  // 수업 화면을 보여 준 자료는 이 반 학생이 수업 뒤에도 열 수 있어요. 그 전에는(대기 화면만 띄웠을 때도) 표시하지 않아요.
+  let marked = '';
+  function opening(c) {
+    const key = `${c}|${session?.lesson}`;
+    if (!session?.live || session.wait || !session.lesson || marked === key) return;
+    marked = key;
+    const spot = room(c, `opened/${session.lesson}`);
+    fb.db.get(spot).then((s) => s.exists() || fb.db.set(spot, fb.db.serverTimestamp())).catch((e) => { console.error(e); marked = ''; msg.textContent = '수업 뒤에 볼 수 있게 표시하지 못했어요. 인터넷을 확인해 주세요.'; });
+  }
   function choose(c) {
     if (c === cls) return;
     stops.forEach((stop) => stop());
@@ -297,7 +306,7 @@ function panel(user) {
     [...classes.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i + 1 === c)));
     stops = [
       fb.db.onValue(room(c, 'progress'), (s) => { progress = s.val() || {}; draw(); }),
-      fb.db.onValue(room(c, 'session'), (s) => { session = s.val(); if (session?.live) wanted = null; draw(); }),
+      fb.db.onValue(room(c, 'session'), (s) => { session = s.val(); if (session?.live) wanted = null; opening(c); draw(); }),
       fb.db.onValue(room(c, 'presence'), (s) => {
         list = s.val() || {};
         drawSeats();

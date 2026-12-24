@@ -108,7 +108,7 @@
     "materials": {
       "$course": {
         "$lesson": {
-          ".read": "(auth != null && auth.uid === 'Vj660OPFiGhvcnhnbHYvnYkGWIi2') || (auth != null && (root.child('pins/' + $course + '/signin/' + auth.uid + '/until').isNumber() && root.child('pins/' + $course + '/signin/' + auth.uid + '/until').val() > now))",
+          ".read": "((auth != null && auth.uid === 'Vj660OPFiGhvcnhnbHYvnYkGWIi2') || (auth != null && (root.child('pins/' + $course + '/signin/' + auth.uid + '/until').isNumber() && root.child('pins/' + $course + '/signin/' + auth.uid + '/until').val() > now))) && ((auth != null && auth.uid === 'Vj660OPFiGhvcnhnbHYvnYkGWIi2') || root.child($course + '/classes/' + root.child('pins/' + $course + '/signin/' + auth.uid + '/cls').val()).child('opened/' + $lesson).exists() || (root.child($course + '/classes/' + root.child('pins/' + $course + '/signin/' + auth.uid + '/cls').val()).child('session/live').val() === true && root.child($course + '/classes/' + root.child('pins/' + $course + '/signin/' + auth.uid + '/cls').val()).child('session/lesson').val() === $lesson))",
           ".write": "auth != null && auth.uid === 'Vj660OPFiGhvcnhnbHYvnYkGWIi2'",
           ".validate": "$lesson.matches(/^[0-9a-z-]+$/) && newData.isString() && newData.val().length <= 9600000"
         }
@@ -640,6 +640,12 @@
                   ".validate": false
                 }
               }
+            }
+          },
+          "opened": {
+            ".read": "auth != null && root.child('pins/' + $subject + '/signin/' + auth.uid).child('cls').val() === $cls && (root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').isNumber() && root.child('pins/' + $subject + '/signin/' + auth.uid).child('until').val() > now)",
+            "$lesson": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9000000000000000"
             }
           },
           "pocket": {

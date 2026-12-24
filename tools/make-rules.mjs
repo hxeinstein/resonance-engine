@@ -186,6 +186,7 @@ const subject = {
         '.read': IN,
         $lesson: { $board: { '.validate': "$board.matches(/^b[0-9a-z]+$/) && newData.hasChildren(['after', 'at'])", after: text(40), at: number(0, 9e15), $other: no } },
       },
+      opened: { '.read': IN, $lesson: number(0, 9e15) }, // 이 반 수업에서 연 자료와 처음 연 때. 여기 있어야 학생이 수업 뒤에 다시 열어요(교사만 써요)
       // 나의 통통 과학 주머니: 수업한 차시의 활동지 목록과 마감 시각(교사만 써요)
       pocket: {
         '.read': IN,
@@ -241,9 +242,12 @@ const subject = {
 
 // ---------- 수업 자료 ----------
 // 교과서 그림이 들어 있어서, 로그인한 학생과 교사만 받을 수 있어요. 올리고 내리는 것은 교사만 해요.
+// 학생은 자기 반 수업에서 지금 하는 자료와, 자기 반 수업에서 이미 연 자료(opened)만 받아요. 수업 전에는 못 받아요.
 const READER = `(${TEACHER}) || (auth != null && ${later("root.child('pins/' + $course + '/signin/' + auth.uid + '/until')")})`;
+const MYROOM = "root.child($course + '/classes/' + root.child('pins/' + $course + '/signin/' + auth.uid + '/cls').val())";
+const OPENED = `(${READER}) && ((${TEACHER}) || ${MYROOM}.child('opened/' + $lesson).exists() || (${MYROOM}.child('session/live').val() === true && ${MYROOM}.child('session/lesson').val() === $lesson))`;
 const ID = "$lesson.matches(/^[0-9a-z-]+$/)";
-const materials = { $course: { $lesson: { '.read': READER, '.write': TEACHER, '.validate': `${ID} && newData.isString() && newData.val().length <= 9600000` } } };
+const materials = { $course: { $lesson: { '.read': OPENED, '.write': TEACHER, '.validate': `${ID} && newData.isString() && newData.val().length <= 9600000` } } };
 const shelf = { $course: { '.read': READER, '.write': TEACHER, $lesson: {
   '.validate': `${ID} && newData.hasChildren(['name', 'size', 'kind', 'at'])`,
   name: text(100), size: number(1, 4e7), kind: { '.validate': "newData.val() === 'lesson' || newData.val() === 'escape'" }, pages: number(0, 500), sheets: text(100000), at: { '.validate': 'newData.isNumber()' }, $other: no,

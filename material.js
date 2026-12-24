@@ -1,4 +1,4 @@
-// 수업 자료: 파일은 공개 주소에 두지 않고 데이터베이스에 둬요. 로그인한 학생과 선생님만 받을 수 있어요.
+// 수업 자료: 파일은 공개 주소에 두지 않고 데이터베이스에 둬요. 선생님과, 자기 반 수업에서 그 자료를 연 학생만 받을 수 있어요.
 //   shelf/{과목}/{차시}      무엇이 올라와 있는지(이름, 크기, 올린 때, 활동지 목록)
 //   materials/{과목}/{차시}  자료 파일 전체(HTML 글자 그대로)
 import { el, allLessons } from './engine.js';
@@ -129,7 +129,7 @@ export function shelfView(fb, course, base) {
   };
   const stop = fb.db.onValue(fb.at(`shelf/${course.id}`), (s) => draw(s.val() || {}), () => { msg.textContent = '목록을 읽지 못했어요.'; });
   const node = el('main', { class: 't-page' }, el('section', { class: 't-card' }, el('h2', {}, '자료 올리기'),
-    el('p', {}, '여기에 올린 자료는 로그인한 학생과 선생님만 볼 수 있어요. 같은 차시에 다시 올리면 새 파일로 바뀌고, 학생이 쓴 글은 그대로 남아요.'),
+    el('p', {}, '학생은 자기 반 수업에서 연 자료만 볼 수 있어요. 수업 전에는 열리지 않아요. 같은 차시에 다시 올리면 새 파일로 바뀌고, 학생이 쓴 글은 그대로 남아요.'),
     el('div', { class: 't-row t-short' }, chooser('파일 여러 개 한꺼번에 올리기', true, (f) => lessonOf(course, f.name), 'r-primary')),
     el('p', { class: 't-hint' }, "파일 이름이 '1-1-01.html'이나 '1-1 중단원 마무리.html'이면 차시를 저절로 찾아요."), msg), list);
   return { node, stop, cls: () => null };
