@@ -198,9 +198,9 @@ function panel(user) {
   const room = (c, p = '') => fb.at(`${course.id}/classes/${c}${p && `/${p}`}`);
   let lessons = [];
   const lessonName = (l) => (l.kind === 'escape' ? `★ ${l.title}` : `${l.id} ${l.title}`);
-  // 지난 차시를 끝까지 했으면 그다음 차시를, 아니면 하던 차시를 먼저 골라 둬요.
-  const upNext = () => { const at = lessons.findIndex((l) => l.id === session?.lesson), p = progress[session?.lesson]; return (at >= 0 && p?.n && p.n >= p.of && lessons[at + 1]?.id) || lessons[Math.max(at, 0)]?.id; };
-  let cls = null, session = null, progress = {}, stops = [], wanted = null;
+  // 지난 차시를 끝까지 했으면 그다음 차시를, 아니면 하던 차시를 먼저 골라 둬요. 방탈출은 장이 없어서, 학생에게 보여 줬으면 한 것으로 봐요.
+  const upNext = () => { const at = lessons.findIndex((l) => l.id === session?.lesson), p = progress[session?.lesson], done = lessons[at]?.kind === 'escape' ? opened[session.lesson] : p?.n && p.n >= p.of; return (done && lessons[at + 1]?.id) || lessons[Math.max(at, 0)]?.id; };
+  let cls = null, session = null, progress = {}, opened = {}, stops = [], wanted = null;
 
   const msg = el('p', { class: 'r-msg', role: 'alert' });
   const guard = (fn) => async () => { msg.textContent = ''; try { await fn(); } catch (e) { console.error(e); msg.textContent = '처리하지 못했어요. 인터넷과 로그인 상태를 확인해 주세요.'; } };
@@ -212,8 +212,9 @@ function panel(user) {
   const howFar = (p) => (p?.n && p.of ? (p.n >= p.of ? '끝까지' : `${p.n}/${p.of}장`) : '');
   const glance = async () => {
     await Promise.all([...classes.children].map(async (b, i) => {
-      const [s, p] = await Promise.all([fb.db.get(room(i + 1, 'session')), fb.db.get(room(i + 1, 'progress'))]), v = s.val(), at = v?.lesson, q = at && (p.val() || {})[at], l = at && allLessons(course).find((x) => x.id === at);
-      b.lastChild.textContent = !at ? '' : `${l?.kind === 'escape' ? '★방탈출' : at}${dayWord(q?.date) ? ` ${dayWord(q.date)}` : ''}`;
+      const [s, p] = await Promise.all([fb.db.get(room(i + 1, 'session')), fb.db.get(room(i + 1, 'progress'))]), v = s.val(), at = v?.lesson, q = at && (p.val() || {})[at], l = at && allLessons(course).find((x) => x.id === at), game = l?.kind === 'escape', when = v?.ended || v?.at;
+      const day = dayWord(game && when ? new Date(when).toLocaleDateString('sv') : q?.date); // 방탈출은 진도를 안 적어서 수업한 시각으로 봐요
+      b.lastChild.textContent = !at ? '' : `${game ? '★방탈출' : at}${day ? ` ${day}` : ''}`;
       b.title = l ? `지난 수업: ${lessonName(l)}${howFar(q) ? ` (${howFar(q)})` : ''}` : '';
     })).catch((e) => console.warn(e));
   };
@@ -394,11 +395,12 @@ function panel(user) {
     if (c === cls) return;
     stops.forEach((stop) => stop());
     calmAsk(); after.hidden = true;
-    cls = c; session = null; progress = {}; wanted = null; list = {}; notice.value = '';
+    cls = c; session = null; progress = {}; opened = {}; wanted = null; list = {}; notice.value = '';
     screen.querySelector('.t-tv')?.remove();
     [...classes.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i + 1 === c)));
     stops = [
       fb.db.onValue(room(c, 'progress'), (s) => { progress = s.val() || {}; draw(); }),
+      fb.db.onValue(room(c, 'opened'), (s) => { opened = s.val() || {}; draw(); }),
       fb.db.onValue(room(c, 'session'), (s) => { session = s.val(); if (session?.live) wanted = null; opening(c); draw(); }),
       fb.db.onValue(room(c, 'presence'), (s) => {
         list = s.val() || {};

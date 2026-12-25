@@ -37,6 +37,7 @@ await anon.context().close();
 // 진짜 유튜브는 올린 뒤에 실제 사이트에서 눈으로 확인해요. 광고: 시점과 길이가 광고의 것이고 상태는 -1 (진짜에서 본 그대로)
 const fakeTube = (adSec, lag) => `<!doctype html><meta charset="utf-8"><body style="background:#123;color:#fff;font:40px sans-serif"><div id="v"></div><script>
 const q = new URLSearchParams(location.search), id = location.pathname.split('/').pop(), LEN = { yJrsZ5Y72RU: 702, rUrNAUcAGiQ: 141, GJ6ExqyyhJM: 294 }[id] || Number(q.get('len')) || 0;
+const SHUT = id === '-5JNbvKXk4o'; // 영상 주인이 막은 영상인 것처럼(진짜에서 본 그대로: onError 150, 상태 -1, 길이 0)
 const P = window.P = { t: Number(q.get('start')) || 0, len: LEN || 294, state: 3, rate: 1, muted: q.get('mute') === '1', ad: ${adSec}, adT: 0, orders: [] };
 let last = performance.now(), hold = 0, to = null;
 const send = (event, info) => to && parent.postMessage(JSON.stringify({ event, info, id: 1 }), to);
@@ -44,8 +45,8 @@ const state = () => (P.ad > 0 ? -1 : P.state);
 setTimeout(() => { if (P.state === 3) P.state = 1; }, ${lag});
 setInterval(() => { const n = performance.now(), d = (n - last) / 1000; last = n; if (P.ad > 0) { P.ad -= d; P.adT += d; } else if (P.state === 1) P.t += d * P.rate; if (hold && n > hold) { hold = 0; P.state = 1; } if (P.t >= P.len) P.state = 0;
   v.textContent = (P.ad > 0 ? '광고 ' : '본편 ') + P.t.toFixed(1); }, 50);
-setInterval(() => send('infoDelivery', { currentTime: P.ad > 0 ? P.adT : P.t, playerState: state(), duration: P.len, muted: P.muted, playbackRate: P.rate, progressState: { current: P.ad > 0 ? P.adT : P.t, duration: P.ad > 0 ? ${adSec} : P.len } }), 250);
-addEventListener('message', (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.event === 'listening') { if (!to) { to = e.origin; send('onReady'); } return; } if (m.event !== 'command') return; P.orders.push(m.func); const a = m.args || [];
+setInterval(() => SHUT ? send('infoDelivery', { currentTime: 0, playerState: -1, duration: 0 }) : send('infoDelivery', { currentTime: P.ad > 0 ? P.adT : P.t, playerState: state(), duration: P.len, muted: P.muted, playbackRate: P.rate, progressState: { current: P.ad > 0 ? P.adT : P.t, duration: P.ad > 0 ? ${adSec} : P.len } }), 250);
+addEventListener('message', (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.event === 'listening') { if (!to) { to = e.origin; send('onReady'); if (SHUT) setTimeout(() => send('onError', 150), 600); } return; } if (m.event !== 'command') return; P.orders.push(m.func); const a = m.args || [];
   if (m.func === 'seekTo') { P.t = a[0]; P.state = 3; hold = performance.now() + ${lag}; } if (m.func === 'pauseVideo') { P.state = 2; hold = 0; } if (m.func === 'playVideo') P.state = 1; if (m.func === 'mute') P.muted = true; if (m.func === 'unMute') P.muted = false; if (m.func === 'setPlaybackRate') P.rate = a[0]; });
 <\/script>`;
 const tubeRoute = (c, adSec, lag) => c.route('https://www.youtube.com/embed/**', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: fakeTube(adSec, lag) }));
@@ -189,6 +190,17 @@ if (only.includes('tube')) {
   check('유튜브', '함께보기를 끄면 학생이 스스로 재생', !!await until(async () => (await kids[1].locator('.ytbox').count()) === 1) && (await session('tube')) == null);
   await db(`${S}/session/together`, 'PUT', null);
   check('유튜브', '함께보기를 켜면 혼자 보던 영상은 닫힘', await until(async () => !(await kids[1].locator('.ytbox').count())));
+  // 영상 주인이 다른 사이트에서 재생을 막은 영상
+  await goSlide('s04');
+  await tv.locator('.slide.r-on a.yt').first().click();
+  check('막힌 영상', 'TV에 어떻게 보면 되는지 알려 줌', !!await until(() => tv.getByText("'유튜브에서 보기'를 눌러 주세요").count()));
+  await shot(tv, 'yt-2-막힘-교사');
+  check('막힌 영상', '학생 화면에는 오류 화면 대신 안내만', !!await until(async () => (await kids[0].getByText('이 영상은 TV로 함께 봐요').count()) && !(await kids[0].locator('.r-mirror').count())));
+  await shot(kids[0], 'yt-2-막힘-학생');
+  const shutPanel = panel.frames().find((f) => /panel=1/.test(f.url()));
+  check('막힌 영상', '조작판에도 알려 주고 재생 단추는 숨김', !!await until(async () => /막힌 영상이에요/.test(await shutPanel.locator('.r-remote').innerText())) && !(await shutPanel.getByRole('button', { name: '재생하기' }).count()));
+  await shutPanel.getByRole('button', { name: '영상 닫기' }).click();
+  check('막힌 영상', '닫으면 모두 원래대로', !!await until(async () => !(await tv.locator('.ytbox').count()) && !await session('tube')));
 }
 
 if (only.includes('escape')) {

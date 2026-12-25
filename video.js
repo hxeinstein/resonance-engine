@@ -1,6 +1,6 @@
 // 유튜브 함께 보기: 소리는 TV에서만 나고, 학생 화면에는 같은 영상을 소리 없이 틀어 TV 위치에 맞춰요.
 // 자료 안의 단추(a.yt)를 누르면 자료의 코드가 재생하고 멈출 시각도 지켜요. 여기서는 그 재생기를 지켜보고 상태만 나눠요.
-//   session/tube     TV 재생기의 상태 { slide, id, kind, t(초), play, len(전체 초), at, n }
+//   session/tube     TV 재생기의 상태 { slide, id, kind, t(초), play, len(전체 초), at, n, shut?(주인이 막아서 여기서는 재생 못 함) }
 //   session/tubeAsk  조작판이 TV에 부탁하는 일 { do: open|play|pause|close, slide, i(몇 번째 단추), n }
 import { el } from './engine.js';
 
@@ -16,7 +16,9 @@ function ear(frame) {
   const info = { t: null, state: null, len: null, real: null, muted: null, rate: 1, heard: 0 };
   const hear = (e) => {
     if (e.source !== frame.contentWindow || !HOST.test(e.origin)) return;
-    let d; try { d = JSON.parse(e.data)?.info; } catch { return; }
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m?.event === 'onError' && [100, 101, 150].includes(m.info)) info.shut = true; // 지워졌거나, 영상 주인이 다른 사이트에서 재생하는 것을 막은 영상
+    const d = m?.info;
     if (!d || typeof d !== 'object') return;
     if (typeof d.playerState === 'number') info.state = d.playerState;
     if (typeof d.currentTime === 'number') { info.t = d.currentTime; info.heard = performance.now(); }
@@ -71,6 +73,13 @@ export function tubeTV(view, { push, clock }) {
     }
     if (!on) return;
     listen(on.frame);
+    if (on.ear.info.shut) {
+      if (on.shut) return;
+      on.shut = true;
+      say({ slide: view.id, id: on.id, kind: on.kind, t: 0, play: false, len: 0, n: ++n, at: clock.stamp(), shut: true });
+      view.toast(`이 영상은 여기서 재생할 수 없게 막혀 있어요.${on.kind === 'page' ? " 영상 위의 '유튜브에서 보기'를 눌러 주세요." : ''}`, 9000);
+      return;
+    }
     const { info } = on.ear, len = on.len || info.real || 0, ad = differs(len, info.len);
     const play = info.state === 1 && !ad, t = info.t === null || ad ? on.sent?.t ?? on.first : on.ear.now();
     const due = on.sent && on.sent.t + (on.sent.play ? (performance.now() - on.sent.when) / 1000 : 0);
@@ -116,14 +125,15 @@ export function tubePanel(view, { push }) {
     if (!tube) { node?.remove(); node = null; return; }
     clearTimeout(late);
     if (!node) { node = el('div', { class: 'r-remote' }, word, turn, el('button', { class: 'r-btn', type: 'button', onclick: () => ask('close') }, '영상 닫기')); view.noteLayer.before(node); }
-    word.textContent = tube.play ? 'TV에서 영상 재생 중' : 'TV에서 영상 멈춤';
+    word.textContent = tube.shut ? "막힌 영상이에요. TV에서 '유튜브에서 보기'를 눌러 주세요" : tube.play ? 'TV에서 영상 재생 중' : 'TV에서 영상 멈춤';
+    turn.hidden = !!tube.shut;
     turn.textContent = tube.play ? '멈추기' : '재생하기';
   };
 }
 
 // ---------- 학생: 소리 없이 같은 영상. 광고가 끝나거나 늦어지면 TV 위치로 따라가요 ----------
 export function tubeStudent(view, { clock }) {
-  let on = null, tube = null, session = null, free = false;
+  let on = null, tube = null, session = null, free = false, told = '';
   const close = () => { on?.ear?.stop(); on?.node.remove(); on = null; };
   // 함께 보는 동안에는 학생이 눌러도 따로 재생하지 않아요.
   addEventListener('click', (e) => {
@@ -175,7 +185,10 @@ export function tubeStudent(view, { clock }) {
     session = s;
     if (free && !plays) for (const x of document.querySelectorAll('.ytbox .ytx')) x.click(); // 혼자 보던 영상은 닫고 함께 봐요
     free = plays;
-    tube = !plays && session?.live && !session.wait && session.tube?.id ? session.tube : null;
+    const shut = !plays && session?.live && !session.wait && session.tube?.shut && session.tube.id;
+    if (shut && shut !== told) view.toast('이 영상은 TV로 함께 봐요.', 6000);
+    told = shut || '';
+    tube = !plays && session?.live && !session.wait && session.tube?.id && !shut ? session.tube : null;
     steer();
   };
 }

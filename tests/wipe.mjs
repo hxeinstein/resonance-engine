@@ -94,4 +94,16 @@ await panel.getByText('기록을 지웠어요').waitFor();
 const left = await Promise.all(['sheets/1-1-01', 'ink/1-1-01', 'pocket/1-1-01', 'opened/1-1-01', 'session/slide', 'groupSets/m1'].map(get));
 check('기록', '학생 글까지 고르면 그 차시는 처음처럼 됨', left.every((x) => x === null), JSON.stringify(left).slice(0, 160));
 check('기록', '다른 차시가 쓰는 모둠 편성은 남김', !!(await get('groupSets/m2')) && !!(await get('handouts/hOther')));
+
+// ---------- 방탈출 뒤에 고르는 차시 ----------
+await db('shelf/sci1/1-2-01', 'PUT', { name: '1-2-01.html', size: 1, kind: 'lesson', pages: 1, sheets: '[]', at: Date.now() });
+await db('sci1/classes/6/session', 'PUT', { live: false, mode: 'escape', lesson: '1-1-esc', at: Date.now() - 36e5, ended: Date.now() });
+await panel.getByRole('button', { name: '수업', exact: true }).click(); await panel.getByRole('button', { name: '6반', exact: true }).click();
+const chosen = (id) => until(async () => (await pick.inputValue()) === id), said = () => panel.locator('.t-last').innerText();
+await panel.getByText(/지난 수업: ★/).waitFor(); await sleep(400);
+check('다음 차시', '방탈출 대기 화면만 띄우고 끝냈으면 방탈출 그대로', await chosen('1-1-esc') && !/다음 차시/.test(await said()), await said());
+await db('sci1/classes/6/opened/1-1-esc', 'PUT', Date.now());
+check('다음 차시', '방탈출을 학생에게 보여 줬으면 다음 차시', await chosen('1-2-01') && /다음 차시를 골라 뒀어요/.test(await said()), await said());
+await pick.selectOption('1-1-esc'); await db('sci1/classes/6/opened/1-1-01', 'PUT', Date.now()); await sleep(500);
+check('다음 차시', '선생님이 직접 고른 차시는 바꾸지 않음', (await pick.inputValue()) === '1-1-esc');
 await finish();

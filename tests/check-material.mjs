@@ -3,6 +3,7 @@
 // 자료 파일과 화면 사진은 이 저장소에 두지 않아요. SHOTS에 저장소 밖의 폴더를 넣으면 사진을 남겨요.
 process.env.SHELL_PAGES = '1';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 const FILE = process.argv[2] && resolve(process.argv[2]);
 if (!FILE || !existsSync(FILE)) { console.log('자료 파일 경로를 넣어 주세요.'); process.exit(2); }
@@ -117,6 +118,14 @@ check('잠금', '수업 화면을 보여 주면 그 반에 열림', !!await unti
 // ---------- 수업 뒤 ----------
 await endClass(tv); await kid.waitForURL(`${HOME}**`).catch(() => {});
 check('잠금', '수업 뒤에는 그 반 학생이 열 수 있음', (await locked(home)) === '열림');
+if (game) {
+  const order = JSON.parse(await readFile(new URL('../../resonance-sci1/course.json', import.meta.url), 'utf8')).units.flatMap((u) => u.lessons.map((l) => l.id)), next = order[order.indexOf(id) + 1];
+  if (next) await db(`shelf/sci1/${next}`, 'PUT', { name: `${next}.html`, size: 1, kind: 'lesson', pages: 1, sheets: '[]', at: Date.now() }); // 다음 차시가 올라와 있는 것처럼
+  const picked = () => panel.getByLabel('차시', { exact: true }).inputValue();
+  check('조작판', next ? `방탈출 뒤에는 다음 차시(${next})가 골라져 있음` : '마지막 방탈출 뒤에는 그대로', !!await until(async () => (await picked()) === (next || id)), `${await picked()} · ${await panel.locator('.t-last').innerText()}`);
+  const button = panel.locator('.t-classes button').nth(1);
+  check('조작판', '반 단추에 방탈출을 한 날짜가 나옴', !!await until(async () => /★방탈출 \d+\/\d+/.test(await button.innerText())), (await button.innerText()).replace(/\s+/g, ' '));
+}
 // 휴대폰에서는 글칸이 작아서 큰 창이 떠야 쓸 수 있어요. 활동지마다 첫 칸을 써 봐요.
 if (!game) {
   await home.setViewportSize({ width: 800, height: 360 });
