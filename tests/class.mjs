@@ -184,7 +184,9 @@ const left = await get('session');
 check('저장', '끝나면 대기·공지·확대·함께보기 상태가 지워짐', !['wait', 'notice', 'view', 'together', 'zoomTogether', 'code', 'anim'].some((k) => k in left));
 check('활동지', '수업이 끝나도 활동지 기록이 남고 본인은 볼 수 있음', (await db(`${R}/${mine}`, 'GET', undefined, tok)).data?.blanks?.['s04-why'] === '세포가 10만 배');
 await db(`${R}/session/ended`, 'PUT', Date.now() - 61e3); // 끝나고 1분은 쓰던 글을 마저 저장할 수 있어요
-check('규칙', '수업이 끝난 뒤에도 자기 활동지를 고칠 수 있음', (await put(`${mine}/blanks/s04-why`, '바꿈', tok)) === 200);
+check('규칙', '막힘: 수업이 끝난 뒤 통통 주머니가 아닌 활동지 고치기', (await put(`${mine}/blanks/s04-why`, '몰래', tok)) === 401);
+await db(`${R}/pocket/${mine.split('/')[1]}/slides/s04/after`, 'PUT', true); // 통통 주머니 장이라면
+check('규칙', '수업이 끝난 뒤에도 통통 주머니 장은 고칠 수 있음', (await put(`${mine}/blanks/s04-why`, '바꿈', tok)) === 200);
 const due = `${R}/pocket/${mine.split('/')[1]}/until`;
 await db(due, 'PUT', Date.now() - 1000);
 check('규칙', '막힘: 마감한 뒤 활동지 고치기', (await put(`${mine}/blanks/s04-why`, '또 바꿈', tok)) === 401);

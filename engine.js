@@ -607,11 +607,14 @@ function navBar(view, go, first = [], { jump = (id) => view.show(id), box = (ope
     if (step) { e.preventDefault(); go(step); }
   }, true);
   // 화면 왼쪽 절반을 누르면 이전, 오른쪽 절반은 다음. 확대 중에는 단추와 키보드로만 넘겨요.
+  // 글을 쓰다가 칸 밖을 누른 것은 '다 썼어요'라는 뜻이라 넘기지 않아요.
+  let wrote = false;
+  view.root.addEventListener('pointerdown', () => { wrote = typing(document.activeElement); }, true);
   view.ontap = (e) => {
     if (view.tool || !free()) return;
     const blank = e.target.closest('.box');
     if (blank) { const open = view.tapBox(blank); if (open !== null) box(open); return; }
-    if (view.view.z > 1 || e.target.closest(`${OWN}, canvas, .ctrl, .r-note`)) return;
+    if (wrote || view.view.z > 1 || e.target.closest(`${OWN}, canvas, .ctrl, .r-note`)) return;
     go((e.clientX - view.tx) / view.scale < W / 2 ? -1 : 1);
   };
   view.root.append(bar);
@@ -782,7 +785,7 @@ async function review(view, ctx) {
   view.changed();
 
   const G = await enter(view, ctx);
-  if (!G) { soundButton(bar, true); return; } // 교사가 보는 중
+  if (!G) { (await import('./work.js')).practice(view, bar, penTools); soundButton(bar, true); return; } // 교사가 보는 중
   const me = G.who;
   view.root.append(el('div', { class: 'r-chip' }, `${me.cls}반 ${me.num}번`));
   const looking = await (await import('./work.js')).reviewWork(view, ctx, G, bar, penTools);
@@ -1032,10 +1035,11 @@ async function student(view, ctx) {
   };
   const pens = penTools(view, bar, work.penStore(fb, at, goal, () => view.toast('저장하지 못했어요. 쓰기 시간이 끝났는지 확인해 주세요.')), { tools: ['pen', 'marker', 'eraser', 'text'] });
   const pad = (await import('./sheets.js')).desk(view, { fb, at, saves: G.saves, board: (slide) => now.board(slide), saving: true });
+  const answers = work.answerButton(view, ctx, bar, { fb, at, pad, hide: () => !!now.spot });
   const place = work.placer(view, ctx), mates = work.pageMates(view, bar, { fb, at, num });
 
   const layout = () => {
-    pens.refresh(); pad.update();
+    pens.refresh(); pad.update(); answers();
     const mine = paged(), writing = !!goal();
     if (together && zoomed && !mine) zooms.stop();
     bar.showNav(free());
@@ -1291,7 +1295,7 @@ async function presenter(view, ctx) {
     onDenied: () => view.cover('이 계정으로는 수업을 조작할 수 없어요.', el('small', {}, '교사 계정으로 다시 로그인해 주세요.'), back()),
   });
   const pens = penTools(view, bar, work.penStore(fb, at, goal, failed));
-  const pad = desk(view, { fb, at, board: (slide) => { const b = now.spot && now.board(slide); return b ? { ...b, write: false } : null; } });
+  const pad = desk(view, { fb, at, board: (slide) => { const b = now.spot && now.board(slide); return b ? { ...b, write: false } : work.answerBoard(ctx, slide); } });
   again();
   const zooms = zoomTools(view, bar, {
     hand: true,

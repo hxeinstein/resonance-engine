@@ -113,6 +113,18 @@ if (game) {
     await go(s.id);
     await kid.locator('.slide.r-on [data-blank][contenteditable]:not([contenteditable=false]), .slide.r-on textarea[data-blank]:enabled').first().click(); await kid.keyboard.type('시험 답');
     check('활동지', `${s.id}: 쓰면 저장됨`, await until(async () => JSON.stringify((await db(`${S}/sheets/${id}/${s.id}/1/blanks`)).data || {}).includes('시험 답')), `${s.cells.length}칸`);
+    // 선생님도 TV에서 이 장의 모든 칸을 채울 수 있어야 해요.
+    const spots = tv.locator('.slide.r-on [data-blank]'), stuck = [];
+    for (const c of s.cells) {
+      const n = tv.locator(`.slide.r-on [data-blank="${c.id}"]`);
+      // 단추로 칸을 바꿔 보여 주는 장(가설마다 다른 칸)은 그 칸이 나올 때까지 단추를 눌러요.
+      for (const b of await tv.locator('.slide.r-on button').all()) { if (await n.isVisible()) break; await b.click({ timeout: 1500 }).catch(() => {}); }
+      try { await n.click({ timeout: 2500 }); if (!c.tick) await tv.keyboard.type('답'); } catch { stuck.push(c.id); }
+    }
+    const kept = async () => (await db(`${S}/extras/answers/${id}/${s.id}/blanks`)).data || {};
+    await until(async () => { const k = await kept(); return s.cells.every((c) => k[c.id]); }, 6000);
+    const got = await kept(), none = s.cells.filter((c) => !got[c.id]).map((c) => c.id);
+    check('선생님 답', `${s.id}: TV에서 모든 칸을 채우고 저장됨`, !none.length && !stuck.length && (await now(tv)).id === s.id, none.concat(stuck).join(' ') || `${await spots.count()}칸`);
   }
   const tubes = slides.flatMap((s) => s.tubes.map((t) => `${s.id} ${t.yt} ${t.s || 0}~${t.e || '끝'}`));
   console.log(`유튜브(실제 사이트에서 눈으로 확인): ${tubes.join(' / ') || '없음'}`);
@@ -133,7 +145,12 @@ if (game) {
 // 휴대폰에서는 글칸이 작아서 큰 창이 떠야 쓸 수 있어요. 활동지마다 첫 칸을 써 봐요.
 if (!game) {
   await home.setViewportSize({ width: 800, height: 360 });
-  const papers = JSON.parse(info.sheets).filter((x) => x.cells.length), bad = [];
+  const all = JSON.parse(info.sheets).filter((x) => x.cells.length), papers = all.filter((x) => x.after), bad = [], open = [];
+  for (const s of all.filter((x) => !x.after)) {
+    await home.goto('about:blank'); await home.goto(`${url}#${s.id}`);
+    if (!await until(async () => /수업 중에만 써요/.test(await home.locator('.r-save').innerText()), 8000) || await home.locator('.slide.r-on [data-blank][contenteditable]:not([contenteditable=false]), .slide.r-on textarea[data-blank]:enabled').count()) open.push(s.id);
+  }
+  check('수업 뒤', '나머지 활동지는 열리지만 보기만', !open.length, open.join(', ') || `${all.length - papers.length}장`);
   for (const s of papers) {
     await home.goto('about:blank'); await home.goto(`${url}#${s.id}`);
     try {
@@ -143,6 +160,6 @@ if (!game) {
       if (!await until(async () => JSON.stringify((await db(`${S}/sheets/${id}/${s.id}/5/blanks`)).data || {}).includes('휴대폰 답'), 6000)) bad.push(`${s.id} 저장`);
     } catch { bad.push(`${s.id} 큰 창`); }
   }
-  check('휴대폰', '집에서 휴대폰으로 써도 큰 창이 뜨고 저장됨', !bad.length, bad.join(', ') || papers.map((x) => x.id).join(' '));
+  check('휴대폰', '집에서 휴대폰으로 통통 주머니 장에 쓰면 큰 창이 뜨고 저장됨', !!papers.length && !bad.length, bad.join(', ') || papers.map((x) => x.id).join(' '));
 }
 await finish();

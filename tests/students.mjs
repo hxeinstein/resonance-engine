@@ -74,7 +74,7 @@ const h = await fresh(phone);
 await login(h, 3);
 await h.getByRole('tab', { name: '나의 통통 과학 주머니' }).click(); await h.locator('.r-pocket').first().waitFor();
 const list = (await h.locator('.r-pocket').allInnerTexts()).map((x) => x.replace(/\s+/g, ' '));
-check('주머니', '수업한 활동지와 쓸 수 있는지가 보임', list.length === 2 && /규모 정하기 3칸 썼어요 쓸 수 있음$/.test(list[0]) && /쓸 수 있음$/.test(list[1]), list.join(' / '));
+check('주머니', '통통 주머니 장은 쓸 수 있고, 나머지 활동지는 보기만', list.length === 2 && /규모 정하기 3칸 썼어요 쓸 수 있음$/.test(list[0]) && /보기만 · 수업 중에만 써요$/.test(list[1]), list.join(' / '));
 check('주머니', '휴대폰에서 가로로 넘치지 않음', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 await shot(h, 'pocket');
 await h.locator('.r-pocket').first().click(); await h.waitForURL(/#s04/);
@@ -86,7 +86,12 @@ check('집에서', '같은 곳에 이어서 저장', await until(async () => (aw
 check('집에서', '휴대폰에서는 큰 글쓰기 창으로 쓰고, 닫으면 활동지에도 보임', await h.locator('.r-write').isVisible() && (await h.getByRole('button', { name: '다 썼어요' }).click(), await cell(h, 's04-order').innerText()).endsWith('(46억 년)') && !(await h.locator('.r-write').count()));
 await shot(h, 'home-write');
 await h.goto(`${LESSON}#s05`); await h.reload();
-check('집에서', '수업 중 활동지도 수업 뒤에 고칠 수 있음', await until(async () => (await cell(h, 's05-sum').innerText()) === '마지막 순간' && (await cell(h, 's05-sum').getAttribute('contenteditable')) !== 'false'));
+check('집에서', '나머지 활동지는 내 글이 보이지만 못 고침(글칸, 펜, 글상자)', await until(async () => (await cell(h, 's05-sum').innerText()) === '마지막 순간' && (await badge(h)).includes('수업 중에만 써요')) && (await cell(h, 's05-sum').getAttribute('contenteditable')) === 'false' && !(await h.getByRole('button', { name: '펜', exact: true }).isVisible()) && !(await h.getByRole('button', { name: '글상자', exact: true }).isVisible()));
+await db(`${S}/session/ended`, 'PUT', Date.now() - 61e3); // 끝난 뒤 1분의 마저 저장이 지난 다음
+const force = (slide, what, body) => h.evaluate(async ([p, v]) => { const { connect } = await import('/resonance-engine/engine.js'); const fb = await connect('student'); try { await fb.db.set(fb.at(p), v); return '써짐'; } catch { return '막힘'; } }, [`${S}/sheets/1-1-01/${slide}/3/${what}`, body]);
+const line = { pts: '1,1,2,2', color: '#000000', width: 4 }, memo = { x: 1, y: 1, text: 'a', size: 32, color: '#000000' };
+const tried = [await force('s05', 'blanks/s05-sum', 'x'), await force('s05', 'strokes/x', line), await force('s05', 'texts/x', memo), await force('s04', 'blanks/s04-zz', 'x'), await force('s04', 'blanks/s04-zz', null)];
+check('집에서', '데이터베이스도 나머지 활동지를 막고, 통통 주머니 장은 받음', tried.join() === '막힘,막힘,막힘,써짐,써짐', tried.join());
 const tab2 = await h.context().newPage(); await tab2.goto(LESSON);
 check('집에서', '브라우저를 닫고 새로 열면 다시 로그인', await until(() => tab2.locator('.r-cover .r-login').isVisible())); await tab2.close();
 
@@ -137,6 +142,10 @@ check('마감', '다시 열면 또 쓸 수 있음', await until(async () => (awa
 await panel.getByRole('button', { name: '이 시각에 마감' }).click(); await panel.getByText('에 마감').first().waitFor();
 const due = (await db(`${S}/pocket/1-1-01/until`)).data;
 check('마감', '정한 시각이 저장되고 그때까지는 열림', due > Date.now() + 6 * 864e5 && (await cell(h, 's04-order').getAttribute('contenteditable')) !== 'false'); await shot(panel, 'due');
+
+// 예전에 모두 '수업 뒤에도'로 들어간 주머니도 '활동지 글'을 열면 바로잡혀요.
+await db(`${S}/pocket/1-1-01/slides/s05/after`, 'PUT', true); await panel.getByRole('button', { name: '새로 고침' }).click();
+check('주머니', '예전에 잘못 열린 활동지도 바로잡히고 마감 시각과 글은 남음', await until(async () => (await db(`${S}/pocket/1-1-01/slides/s05/after`)).data === false) && (await db(`${S}/pocket/1-1-01/until`)).data === due && (await text(3, 's05-sum', 's05')) === '마지막 순간');
 
 // ---------- 잠금, 초기화, 잠깐 열기 ----------
 const w = await fresh(); await w.goto(HOME); await sid(w, '1203');

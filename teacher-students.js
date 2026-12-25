@@ -23,10 +23,10 @@ export function classPicker(pick) {
   return row;
 }
 
-// 수업을 시작하거나 차시를 바꿀 때, 그 차시의 활동지 목록을 학생 주머니에 넣어요. 모두 수업 뒤에도 고칠 수 있어요. 마감 시각은 건드리지 않아요.
+// 수업을 시작하거나 차시를 바꿀 때, 그 차시의 활동지 목록을 학생 주머니에 넣어요. 수업 뒤에는 data-after가 붙은 장(통통 주머니)만 고치고, 나머지는 보기만 해요. 마감 시각은 건드리지 않아요.
 export async function stock(fb, course, base, c, lesson) {
   const sheets = await lessonSheets(base, lesson, course);
-  if (sheets.length) await fb.db.set(fb.at(`${course.id}/classes/${c}/pocket/${lesson}/slides`), Object.fromEntries(sheets.map((s) => [s.id, { title: s.title, after: true }])));
+  if (sheets.length) await fb.db.set(fb.at(`${course.id}/classes/${c}/pocket/${lesson}/slides`), Object.fromEntries(sheets.map((s) => [s.id, { title: s.title, after: !!s.after }])));
 }
 
 // ---------- 명단·암호 ----------

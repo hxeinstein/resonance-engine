@@ -52,7 +52,7 @@ export async function wipeRecords(fb, course, c, lesson, pick) {
   if (session?.live && session.lesson === lesson) throw new Error('live');
   const found = await lookRecords(fb, course, c, lesson), changes = {};
   if (pick.mine) {
-    Object.assign(changes, found.mine, { [`boards/${lesson}`]: null, [`progress/${lesson}`]: null });
+    Object.assign(changes, found.mine, { [`extras/answers/${lesson}`]: null, [`boards/${lesson}`]: null, [`progress/${lesson}`]: null });
     if (session?.lesson === lesson) changes['session/slide'] = null;
   }
   if (pick.papers) Object.assign(changes, found.papers, { [`escape/${lesson}`]: null });
@@ -66,7 +66,7 @@ export async function wipeRecords(fb, course, c, lesson, pick) {
 // '활동지 글'에서 펼치는 칸. sure(단추 글, 다시 물을 글, 할 일): 두 번 눌러야 되는 단추
 export function wipeCard({ fb, course, cls, lesson, name, sure, done, fail }) {
   const game = lesson.endsWith('-esc'), box = (text, on) => { const i = el('input', { type: 'checkbox' }); i.checked = on; return { i, row: el('label', { class: 't-tick' }, i, el('span', {}, text)) }; };
-  const mine = box('내 필기, 글상자, 메모, 판서 장, 마지막으로 본 쪽', true), lock = box('자료를 다시 잠그기(이 반 학생이 못 열게)', true);
+  const mine = box('내 필기, 글칸에 쓴 답, 글상자, 메모, 판서 장, 마지막으로 본 쪽', true), lock = box('자료를 다시 잠그기(이 반 학생이 못 열게)', true);
   const papers = box(game ? '방탈출 기록(푼 문제와 오답 통계)' : '나눠 준 자료', true), theirs = box('학생이 쓴 글과 이 차시에서 만든 모둠 편성', false);
   const word = el('p', {}, '학생이 쓴 글이 있는지 보는 중이에요…'), note = el('p', { class: 't-hint' });
   const go = sure('지우기', '정말 지울까요?', async () => {

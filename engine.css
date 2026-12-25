@@ -282,6 +282,7 @@ div.r-row strong { color: var(--r-sub); font-weight: 500; }
 /* ---------- 활동지 ---------- */
 .slide[data-type="sheet"] [data-blank][contenteditable] { white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; touch-action: pan-y; user-select: text; -webkit-user-select: text; }
 .slide :is(textarea, input)[data-blank] { font-family: inherit; }
+.slide.r-teach [data-blank] { outline: 3px dashed #2f8a3a; outline-offset: 2px; } /* 선생님 답을 보는 중 */
 /* 휴대폰처럼 글칸이 작게 보일 때 여는 큰 글쓰기 창. 자판에 가리지 않게 위쪽에 둬요. */
 .r-write { width: min(640px, calc(100vw - 16px)); margin: 8px auto auto; padding: 14px; border: var(--r-bd); border-radius: 14px; background: var(--r-card); color: var(--r-ink); font-family: var(--r-font); }
 .r-write::backdrop { background: rgba(12, 19, 34, .6); }

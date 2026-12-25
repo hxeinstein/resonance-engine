@@ -4,7 +4,7 @@
 //   모둠 판    groupInk/{차시}/{슬라이드}/{편성}/{모둠}
 //   모둠 자료  handoutInk/{배부}/{모둠}/{쪽}
 import { el, decode, drawStroke, follow, lessonInfo, bookTitle } from './engine.js';
-import { cells, desk, fillCell, squeeze, untilText } from './sheets.js';
+import { cells, desk, fillCell, squeeze, tryCells, untilText } from './sheets.js';
 import { rosterOf, watchRoster } from './roster.js';
 
 export const kindOf = (slide) => (slide.classList.contains('r-board') ? 'board' : slide.dataset.type || 'normal');
@@ -75,6 +75,42 @@ export const penStore = (fb, at, goal, failed) => ({
     return (id.startsWith(`${g.strokes}/`) || id.startsWith(`${g.texts}/`)) && (!g.by || d.by === g.by);
   },
 });
+
+// ---------- 선생님이 활동지 글칸에 쓴 답 ----------
+// 저장 자리: extras/answers/{차시}/{슬라이드}/blanks/{칸}. extras는 교사만 쓰고 그 반 학생만 읽어요. 학생 글과는 다른 자리라 서로 덮어쓰지 않아요.
+export const answerBoard = (ctx, slide) => (slide && kindOf(slide) === 'sheet' ? { path: `extras/answers/${ctx.lesson}/${slide.dataset.id}`, write: true, quick: true, only: true } : null);
+// 학생 화면의 '선생님 답 보기' 단추. 선생님이 답을 쓴 장에서만 나와요. 돌려주는 함수를 부르면 다시 맞춰요.
+export function answerButton(view, ctx, bar, { fb, at, pad, hide = () => false }) {
+  let all = {}, on = '';
+  const button = el('button', { type: 'button', hidden: true, onclick: () => { on = on === view.id ? '' : view.id; draw(); } });
+  const draw = () => {
+    const values = !view.leaf && !hide() && all[view.id]?.blanks;
+    if (on !== view.id || !values) on = '';
+    button.hidden = !values;
+    button.textContent = on ? '내 글로 돌아가기' : '선생님 답 보기';
+    button.setAttribute('aria-pressed', String(!!on));
+    pad.look(on ? view.slide : null, values);
+  };
+  bar.row.append(button);
+  fb.db.onValue(at(`extras/answers/${ctx.lesson}`), (s) => { all = s.val() || {}; draw(); }, () => {});
+  view.listeners.push(draw);
+  return draw;
+}
+
+// ---------- 선생님의 '열어 보기': 학생처럼 다 써 볼 수 있고, 저장하지 않아요 ----------
+export function practice(view, bar, penTools) {
+  let n = 0;
+  tryCells(view);
+  const goal = () => { const root = `practice/${view.id}/`; return view.slide ? { strokes: `${root}strokes`, texts: `${root}texts`, root } : null; };
+  const write = (changes) => {
+    for (const [id, d] of Object.entries(changes)) {
+      const [, slide, kind] = id.split('/');
+      if (kind === 'texts') view.note(slide, id, d); else if (d) view.add(slide, id, d); else view.drop(slide, id);
+    }
+  };
+  penTools(view, bar, { goal, write, own: () => true, key: () => String(++n) });
+  view.root.append(el('div', { class: 'r-chip' }, '연습 · 저장 안 돼요'));
+}
 
 // ---------- 배부 자료: 한 쪽 = 한 장 ----------
 // course.json handouts: { id, title, pages: ["handouts/…/1.webp" 또는 "….html"], size: [가로, 세로](html만) }
@@ -150,6 +186,7 @@ export async function reviewWork(view, ctx, G, bar, penTools) {
     return { path: `sheets/${L}/${id}/${num}`, write: !word, word };
   };
   const pad = desk(view, { fb, at, saves: G.saves, board, saving: true });
+  answerButton(view, ctx, bar, { fb, at, pad, hide: () => !!pick });
   const goal = () => { const b = board(view.slide); return b?.write ? { strokes: `${b.path}/strokes`, texts: `${b.path}/texts` } : null; };
   const pens = penTools(view, bar, penStore(fb, at, goal, () => view.toast('저장하지 못했어요. 인터넷을 확인해 주세요.')), { tools: ['pen', 'marker', 'eraser', 'text'] });
   const refresh = () => { pens.refresh(); pad.update(); };

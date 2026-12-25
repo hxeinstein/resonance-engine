@@ -9,7 +9,7 @@ const until = async (fn, ms = 10000) => { const end = Date.now() + ms; let v; wh
 const S = 'sci1/classes/2', get = async (p) => (await db(p)).data;
 const nav = (name) => panel.getByRole('button', { name, exact: true }).click();
 const page = (title, body) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
-const lesson = (title, word) => page(title, `<section class="slide" data-type="normal" data-id="s01"><h1>${word}</h1></section><section class="slide" data-type="sheet" data-id="s02"><h1>${word} 활동지</h1><p>생각을 써 보세요.</p><div class="blank" contenteditable="true" data-blank="s02-a" style="height:90px;font-size:40px"></div></section>`);
+const lesson = (title, word) => page(title, `<section class="slide" data-type="normal" data-id="s01"><h1>${word}</h1></section><section class="slide" data-type="sheet" data-id="s02" data-after="true"><h1>${word} 활동지</h1><p>생각을 써 보세요.</p><div class="blank" contenteditable="true" data-blank="s02-a" style="height:90px;font-size:40px"></div></section>`);
 const file = (name, html) => ({ name, mimeType: 'text/html', buffer: Buffer.from(html) });
 const ONE = lesson('1-1-01 시간과 공간', '시간과 공간'), TWO = lesson('통합과학2 1-1-01 지질 시대의 환경과 생물 변화', '지질 시대');
 const GAME = page('방탈출', '<script>window._escape = {};</script>');

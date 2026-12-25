@@ -43,27 +43,30 @@ export const fillCell = show;
 // ---------- 판에 쓴 것 이어 받기와 글칸 자동 저장 ----------
 // board(장): 지금 그 장에 보이는 판 { path, write(내가 쓸 수 있는지), word(못 쓰는 까닭) } 또는 null.
 // 판이 바뀌면(발표, 모둠) update()를 불러요. 쓰던 글은 원래 자리에 저장하고 새 판으로 바꿔 보여요.
+// only: 글칸만 있는 판(선생님 답). 펜과 글상자는 다른 자리(ink)에서 받아요.
 // saving: 저장 상태를 화면에 보여 줄지(학생 화면만). saves: 로그아웃 전에 저장할 일 목록
 export function desk(view, { fb, at, board, saves = [], saving = false }) {
   const list = [], open = new Map(); // 장 → { path, stops }
   for (const slide of view.pages) for (const node of cells(slide)) list.push({ node, slide, id: node.dataset.blank, first: read(node), saved: '', dirty: false, timer: 0, since: 0, loaded: false, failed: false });
   const badge = el('div', { class: 'r-save', role: 'status', hidden: true });
   if (saving) view.root.append(badge);
-  let online = true;
+  let online = true, peek = null; // peek: 학생이 잠깐 보는 선생님 답 { slide, values }
+  const peeking = (c) => peek?.slide === c.slide;
+  const draw = (c) => { show(c.node, peeking(c) ? peek.values[c.id] || '' : c.dirty ? c.value : c.saved || c.first); squeeze(c.node); };
 
   const paint = () => {
     if (!saving) return;
     const mine = list.filter((c) => c.slide === view.slide), b = view.slide && board(view.slide);
     badge.hidden = !mine.length || !b || (!b.write && !b.word);
     if (badge.hidden) return;
-    const word = mine.some((c) => !c.loaded) ? ['', '불러오는 중…']
+    const word = peek?.slide === view.slide ? ['', '선생님 답을 보는 중'] : mine.some((c) => !c.loaded) ? ['', '불러오는 중…']
       : list.some((c) => c.failed) ? ['bad', '저장하지 못했어요. 다시 써 보거나 선생님께 말씀드려요']
         : list.some((c) => c.dirty) ? (online ? ['', '저장 중…'] : ['bad', '인터넷이 끊겼어요. 이어지면 저장해요'])
           : !b.write ? ['', b.word] : mine.some((c) => c.saved) ? ['good', '✓ 저장됨'] : ['', '칸을 눌러 쓰면 저절로 저장돼요'];
     badge.className = `r-save ${word[0]}`;
     if (badge.textContent !== word[1]) badge.textContent = word[1];
   };
-  const arm = () => { for (const c of list) { if (!saving && mark(c.node)) continue; const on = c.loaded && !!board(c.slide)?.write; if (c.on !== on) { c.on = on; lock(c.node, !on); } } paint(); };
+  const arm = () => { for (const c of list) { const on = c.loaded && !peeking(c) && !!board(c.slide)?.write; if (c.on !== on) { c.on = on; if (saving || !mark(c.node)) lock(c.node, !on); } } paint(); };
 
   const save = async (c) => {
     clearTimeout(c.timer); c.timer = 0; c.since = 0;
@@ -98,7 +101,7 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
     if (mark(c.node)) c.node.addEventListener('click', () => typed(c));
     // 라디오 단추는 하나를 고르면 같은 묶음의 다른 단추가 꺼져서, 묶음을 모두 저장해요.
     c.node.addEventListener('input', () => { for (const x of c.node.type === 'radio' && c.node.name ? list.filter((o) => o.node.name === c.node.name) : [c]) typed(x); });
-    c.node.addEventListener('blur', () => { if (c.dirty) save(c); else if (c.loaded) { show(c.node, c.saved); squeeze(c.node); } });
+    c.node.addEventListener('blur', () => { if (c.dirty) save(c); else if (c.loaded && !peeking(c)) { show(c.node, c.saved); squeeze(c.node); } });
   }
 
   // 글자가 작게 보이는 화면(휴대폰)에서는 칸을 누르면 큰 창에서 써요. 저장하는 길은 똑같아요.
@@ -113,7 +116,7 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
     box.addEventListener('close', () => { clearInterval(timer); if (c.path === path) save(c); box.remove(); });
     document.body.append(box); box.showModal(); area.focus(); area.setSelectionRange(area.value.length, area.value.length);
   };
-  if (saving && list.length) {
+  if (list.length) {
     const small = (c) => !tick(c.node) && c.node.tagName !== 'SELECT' && view.scale * parseFloat(getComputedStyle(c.node).fontSize) < 15;
     const hit = (e) => { const c = list.find((x) => x.node === e.target); return c?.on && small(c) ? c : null; };
     for (const type of ['pointerdown', 'mousedown']) view.root.addEventListener(type, (e) => { if (hit(e)) e.preventDefault(); }); // 작은 칸에 자판이 먼저 뜨지 않게
@@ -125,8 +128,9 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
   const leave = (slide) => {
     const e = open.get(slide);
     open.delete(slide);
+    if (peek?.slide === slide) { peek = null; slide.classList.remove('r-teach'); }
     for (const stop of e.stops) stop();
-    view.dropAll(slide.dataset.id, `${e.path}/`);
+    if (!e.only) view.dropAll(slide.dataset.id, `${e.path}/`);
     for (const c of list) {
       if (c.slide !== slide) continue;
       if (document.activeElement === c.node) c.node.blur();
@@ -135,15 +139,15 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
       show(c.node, c.first);
     }
   };
-  const enter = (slide, { path }) => {
-    const e = { path, stops: [] }, id = slide.dataset.id, mine = list.filter((c) => c.slide === slide);
+  const enter = (slide, { path, only }) => {
+    const e = { path, only, stops: [] }, id = slide.dataset.id, mine = list.filter((c) => c.slide === slide);
     open.set(slide, e);
     const lost = () => { if (open.get(slide) === e) { leave(slide); arm(); } };
-    for (const kind of ['strokes', 'marks/strokes']) {
+    for (const kind of only ? [] : ['strokes', 'marks/strokes']) {
       const ref = at(`${path}/${kind}`);
       e.stops.push(fb.db.onChildAdded(ref, (s) => view.add(id, `${path}/${kind}/${s.key}`, s.val()), lost), fb.db.onChildRemoved(ref, (s) => view.drop(id, `${path}/${kind}/${s.key}`)));
     }
-    for (const kind of ['texts', 'marks/texts']) {
+    for (const kind of only ? [] : ['texts', 'marks/texts']) {
       const ref = at(`${path}/${kind}`), put = (s) => view.note(id, `${path}/${kind}/${s.key}`, s.val());
       e.stops.push(fb.db.onChildAdded(ref, put, lost), fb.db.onChildChanged(ref, put), fb.db.onChildRemoved(ref, (s) => view.note(id, `${path}/${kind}/${s.key}`, null)));
     }
@@ -155,7 +159,7 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
         const had = c.loaded, before = c.saved;
         c.saved = v[c.id] || ''; c.loaded = true;
         // 지금 쓰고 있는 칸은 그대로 두고, 모둠원이 같은 칸을 고쳤을 때만 바꿔요.
-        if (!c.dirty && (document.activeElement !== c.node || (had && c.saved !== before && c.saved !== read(c.node).trim())) && (had || c.saved)) { show(c.node, c.saved); squeeze(c.node); }
+        if (!peeking(c) && !c.dirty && (document.activeElement !== c.node || (had && c.saved !== before && c.saved !== read(c.node).trim())) && (had || c.saved)) { show(c.node, c.saved); squeeze(c.node); }
       }
       arm();
     }, lost));
@@ -169,12 +173,25 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
   // 안 보이는 장에서는 칸 크기를 잴 수 없어서, 장이 열릴 때 다시 맞춰요.
   view.listeners.push(() => { flush(); for (const c of list) if (c.slide === view.slide) squeeze(c.node); });
   fb.db.onValue(fb.at('.info/connected'), (s) => { online = !!s.val(); if (online) for (const c of list) if (c.failed) save(c); paint(); });
-  if (saving) {
+  // 학생이 '선생님 답 보기'를 누르면 칸에 선생님 답을 잠깐 보여 줘요. 내 글은 그대로 저장돼 있고, 끄면 돌아와요.
+  const look = (slide, values) => {
+    if (!slide && !peek) return;
+    const old = peek;
+    peek = slide ? { slide, values } : null;
+    for (const s of new Set([old?.slide, slide])) s?.classList.toggle('r-teach', s === slide);
+    for (const c of list) if (c.slide === old?.slide || c.slide === slide) draw(c);
+    arm();
+  };
+  if (list.length) {
     document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
     addEventListener('pagehide', flush);
     addEventListener('beforeunload', (e) => { if (list.some((c) => c.dirty && !c.failed)) { flush(); if (!online) e.preventDefault(); } });
   }
-  return { update, flush };
+  return { update, flush, look };
+}
+// 선생님이 '열어 보기'로 볼 때: 글칸에 써 볼 수 있지만 어디에도 저장하지 않아요.
+export function tryCells(view) {
+  for (const slide of view.pages) for (const n of cells(slide)) { lock(n, false); n.addEventListener('input', () => squeeze(n)); }
 }
 
 // ---------- 나의 통통 과학 주머니 ----------
