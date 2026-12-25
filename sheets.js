@@ -191,18 +191,19 @@ export async function pocketData(course, { fb, who }, opened = {}, most = 99) {
       // total: 글을 쓰는 칸 수(체크 칸은 빼요). 펜으로만 쓰는 활동지는 0, 옛날 자료라 모르면 1
       return { id, title: s.title, n, hand, ticked: keys.length > n, wrote: keys.length > 0 || hand, total: cells ? cells.length - ticks.length : 1, known: !!cells, open: s.after && !(until <= now), after: s.after };
     }));
-    return { id: l.id, title: l.title, until: until ? untilText(until) : '', closed: until <= now, rows };
+    return { id: l.id, book: l.book, title: l.title, until: until ? untilText(until) : '', closed: until <= now, rows };
   }))).filter((l) => l.rows.length);
 }
 export async function pocketList(course, base, G, opened) {
   const list = await pocketData(course, G, opened);
   if (!list.length) return [el('p', { class: 'r-empty' }, '아직 활동지가 없어요. 수업에서 활동지를 하면 여기에 모여요.')];
-  return list.map((l) => el('section', { class: 'r-unit' }, el('h2', {}, l.title), el('ol', {}, ...l.rows.map((r) => {
+  // 1학기와 2학기 활동지가 섞이지 않게 과목끼리 모아요. 최근에 수업한 과목이 위예요.
+  return [...new Set(list.map((l) => l.book))].flatMap((book) => [...(book ? [el('h2', { class: 'r-book' }, book)] : []), ...list.filter((l) => l.book === book).map((l) => el('section', { class: 'r-unit' }, el('h2', {}, l.title), el('ol', {}, ...l.rows.map((r) => {
     const word = !r.after ? '보기만 · 수업 중에만 써요' : r.open ? (l.until ? `쓸 수 있음 · ${l.until}까지` : '쓸 수 있음') : '보기만 · 마감됐어요';
     const did = r.n ? `${r.known && r.total > r.n ? `${r.total}칸 가운데 ` : ''}${r.n}칸 썼어요` : r.hand ? '펜으로 썼어요' : r.ticked ? '체크했어요' : r.total ? '아직 안 썼어요' : '쓰는 칸이 없는 활동이에요';
     return el('li', {}, el('a', { class: 'r-row r-pocket', href: new URL(`lessons/${l.id}.html#${r.id}`, base).href },
       el('span', {}, r.wrote ? '✓' : '·'), el('strong', {}, r.title, el('small', {}, did)), el('em', { class: r.open ? 'on' : '' }, word)));
-  }))));
+  }))))]);
 }
 
 // ---------- 차시 파일에서 활동지 찾기(교사 화면) ----------

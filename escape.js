@@ -3,7 +3,7 @@
 //   state/{번호}  이어 하기 기록   mark/{번호}  진행 숫자(교사 화면용)
 //   log/{…}       낸 답(모둠 번호만 적고 학생 번호는 적지 않아요)
 //   team/{편성}/{모둠}/  in 접속한 모둠원 · open 연 문제 · votes 낸 답 · solved 함께 푼 답
-import { el, connect, attend, doorway, goHome, lessonUrl, lessonInfo, waitScreen, fullButton, sureButton, roomOf } from './engine.js';
+import { el, connect, attend, doorway, goHome, lessonUrl, lessonInfo, bookTitle, waitScreen, fullButton, sureButton, roomOf } from './engine.js';
 
 const game = () => window._escape;
 const rooms = () => (Array.isArray(window.ROOMS) ? window.ROOMS : []); // 문제 이름은 자료에 있으면 쓰고, 없으면 번호로 보여요
@@ -203,7 +203,7 @@ function board(box, ctx, fb, at, { push, tools = false, past = false, session = 
   const groupName = (g) => (Number(g) ? `${g}모둠` : '모둠 없음');
   const draw = () => {
     const s = session();
-    word.textContent = past ? `${ctx.params.get('class')}반 · ${lessonInfo(ctx).title} 오답 통계` : s?.finish ? '정답을 보여 주는 중' : '방탈출 하는 중';
+    word.textContent = past ? `${ctx.params.get('class')}반 · ${bookTitle(lessonInfo(ctx))} 오답 통계` : s?.finish ? '정답을 보여 주는 중' : '방탈출 하는 중';
     end.hidden = !!s?.finish; again.hidden = !s?.finish;
     show.textContent = s?.escView === 'stats' ? 'TV에서 통계 내리기' : 'TV에 오답 통계 띄우기'; show.setAttribute('aria-pressed', s?.escView === 'stats');
     if (!past && (s?.groupSet || null) !== setId) {

@@ -1,5 +1,5 @@
 // 교사 조작판의 수업 중 도구: 학생(권한·발표·따라 보기), 모둠, 자료, 수업 도구. 단추를 누를 때만 펼쳐져요.
-import { el, allLessons } from './engine.js';
+import { el, allLessons, bookTitle } from './engine.js';
 import { endGroups, since } from './work.js';
 import { readNames, parseNames } from './roster.js';
 import { youtubeId, clockText, clockDone, ring } from './extras.js';
@@ -214,7 +214,7 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
   const addItem = async (item) => { const id = newId('x'); await push({ [`extras/${now().session.lesson}/${id}`]: { ...item, at: fb.db.serverTimestamp() } }); return id; };
   const extraList = el('div', { class: 't-list' });
   let ready = [];
-  const listReady = () => [...allLessons(course).filter((l) => l.ready && l.kind !== 'escape').map((l) => ['lesson', l.id, `차시: ${l.title}`]), ...(course.handouts || []).map((h) => ['handout', h.id, `배부 자료: ${h.title}`])];
+  const listReady = () => [...allLessons(course).filter((l) => l.ready && l.kind !== 'escape').map((l) => ['lesson', l.id, `차시: ${bookTitle(l)}`]), ...(course.handouts || []).map((h) => ['handout', h.id, `배부 자료: ${h.title}`])];
   const readyPick = el('select', { 'aria-label': '차시나 배부 자료 더하기', onchange: guard(async () => { const r = ready[Number(readyPick.value)]; readyPick.value = ''; if (r) await addItem({ kind: r[0], ref: r[1], title: r[2] }); }) });
   const restock = () => { ready = listReady(); readyPick.replaceChildren(el('option', { value: '' }, '다른 차시·배부 자료 더하기'), ...ready.map((r, i) => el('option', { value: String(i) }, r[2]))); };
   restock();

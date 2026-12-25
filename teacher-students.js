@@ -1,5 +1,5 @@
 // 교사 조작판의 '학생 암호'와 '활동지 글' 화면
-import { el, allLessons } from './engine.js';
+import { el, allLessons, lessonName } from './engine.js';
 import { sidOf, lockText } from './account.js';
 import { lessonSheets, forgetSheets, untilText } from './sheets.js';
 import { xlsx, download, tsv } from './xlsx.js';
@@ -125,7 +125,7 @@ export function pinsView(fb, course, first) {
 
 // ---------- 활동지 글 ----------
 export function worksView(fb, course, base, first) {
-  const lessons = allLessons(course), titleOf = (id) => { const l = lessons.find((x) => x.id === id); return !l ? id : l.kind === 'escape' ? `★ ${l.title}` : `${id} ${l.title}`; };
+  const lessons = allLessons(course), titleOf = (id) => { const l = lessons.find((x) => x.id === id); return l ? lessonName(l) : id; };
   const room = (c, p) => fb.at(`${course.id}/classes/${c}/${p}`);
   let cls = null, data = {}, pocket = {}, nums = [], lesson = null, num = null, tab = 'lesson', turn = 0, book = {}, taught = {}, wiping = false, nick = {};
   const msg = el('p', { class: 'r-msg', role: 'alert' }), body = el('div', {});
@@ -187,7 +187,7 @@ export function worksView(fb, course, base, first) {
   const answer = (cell, v) => (cell.tick ? (v === '1' ? '✓' : v) : v);
   // 표 한 줄: 학번, (이름), 차시, 활동지, 질문, 답. 이름은 이 컴퓨터에 이름 명단이 있을 때만 넣어요.
   const namesOf = (c) => parseNames(readNames(course, c), c), called = (n) => (nick[n] ? `${n} ${nick[n]}` : String(n));
-  const HEAD = ['학번', '차시', '활동지', '질문', '답'], WIDE = [8, 22, 28, 36, 70];
+  const HEAD = ['학번', '차시', '활동지', '질문', '답'], WIDE = [8, 34, 28, 36, 70];
   const withNames = (c, list) => { const map = namesOf(c); return Object.values(map).some(Boolean) ? { head: ['학번', '이름', ...HEAD.slice(1)], wide: [8, 10, ...WIDE.slice(1)], rows: list.map(([sid, ...r]) => [sid, map[Number(sid.slice(2))] || '', ...r]) } : { head: HEAD, wide: WIDE, rows: list }; };
   function rows(c, set, { nums, only } = {}) {
     const out = [];

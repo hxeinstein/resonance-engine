@@ -53,7 +53,7 @@ check('자료', '이상한 주소도 넣지 않음', !(await get('extras')));
 await add('app.example.com/sim', '물질 실험'); await item('물질 실험').waitFor();
 await add('https://www.youtube.com/watch?v=M7lc1UVf-VE', '별 영상'); await item('별 영상').waitFor();
 await panel.getByLabel('차시나 배부 자료 더하기').selectOption({ label: '배부 자료: 암석 자료' }); await item('암석 자료').waitFor();
-await panel.getByLabel('차시나 배부 자료 더하기').selectOption({ label: '차시: 기본량과 단위' }); await item('기본량과 단위').waitFor();
+await panel.getByLabel('차시나 배부 자료 더하기').selectOption({ label: '차시: 통합과학1 기본량과 단위' }); await item('기본량과 단위').waitFor();
 await item('물질 실험').getByRole('button', { name: '띄우기', exact: true }).click();
 const app = (p) => p.frameLocator('.r-window iframe').locator('button');
 check('카드', '웹앱이 TV와 학생 화면에 함께 뜸', await until(async () => (await Promise.all([tv, a, b].map((p) => app(p).innerText()))).every((t) => t === '누르기')));

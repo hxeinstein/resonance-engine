@@ -142,7 +142,7 @@
 <body class="r-page">
 <div id="app"><p class="r-empty">조작판을 여는 중이에요…</p></div>
 <script type="module">
-import { el, LOGO, connect, loadCourse, allLessons, footer } from './engine.js';
+import { el, LOGO, connect, loadCourse, allLessons, lessonName, footer } from './engine.js';
 import { pinsView, worksView, stock, sure } from './teacher-students.js';
 import { wipeRecords } from './records.js';
 import { classTools } from './teacher-tools.js';
@@ -197,7 +197,6 @@ async function check(user) {
 function panel(user) {
   const room = (c, p = '') => fb.at(`${course.id}/classes/${c}${p && `/${p}`}`);
   let lessons = [];
-  const lessonName = (l) => (l.kind === 'escape' ? `★ ${l.title}` : `${l.id} ${l.title}`);
   // 지난 차시를 끝까지 했으면 그다음 차시를, 아니면 하던 차시를 먼저 골라 둬요. 방탈출은 장이 없어서, 학생에게 보여 줬으면 한 것으로 봐요.
   const upNext = () => { const at = lessons.findIndex((l) => l.id === session?.lesson), p = progress[session?.lesson], done = lessons[at]?.kind === 'escape' ? opened[session.lesson] : p?.n && p.n >= p.of; return (done && lessons[at + 1]?.id) || lessons[Math.max(at, 0)]?.id; };
   let cls = null, session = null, progress = {}, opened = {}, stops = [], wanted = null;
@@ -214,7 +213,7 @@ function panel(user) {
     await Promise.all([...classes.children].map(async (b, i) => {
       const [s, p] = await Promise.all([fb.db.get(room(i + 1, 'session')), fb.db.get(room(i + 1, 'progress'))]), v = s.val(), at = v?.lesson, q = at && (p.val() || {})[at], l = at && allLessons(course).find((x) => x.id === at), game = l?.kind === 'escape', when = v?.ended || v?.at;
       const day = dayWord(game && when ? new Date(when).toLocaleDateString('sv') : q?.date); // 방탈출은 진도를 안 적어서 수업한 시각으로 봐요
-      b.lastChild.textContent = !at ? '' : `${game ? '★방탈출' : at}${day ? ` ${day}` : ''}`;
+      b.lastChild.replaceChildren(...(!at ? [] : [...(l?.book ? [l.book, el('br', {})] : []), `${game ? '★방탈출' : l?.no || at}${day ? ` ${day}` : ''}`]));
       b.title = l ? `지난 수업: ${lessonName(l)}${howFar(q) ? ` (${howFar(q)})` : ''}` : '';
     })).catch((e) => console.warn(e));
   };

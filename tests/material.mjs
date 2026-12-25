@@ -299,7 +299,7 @@ if (only.includes('store')) {
   for (const id of ALL) await db(`${S}/opened/${id}`, 'PUT', Date.now()); // 세 자료를 모두 수업한 반
   const home = await (await context({ hasTouch: true })).newPage();
   await login(home, 1);
-  await home.locator('.r-unit .r-row', { hasText: '방탈출' }).waitFor();
+  await home.locator('.r-unit .r-row', { hasText: '방탈출' }).first().waitFor();
   await until(async () => (await home.locator('.r-unit a.r-row').count()) === 3);
   const rows = await home.locator('.r-unit a.r-row strong').allInnerTexts();
   check('자료', '학생 첫 화면: 1-1-01, 1-1-02, 방탈출 차례', rows.length === 3 && /방탈출/.test(rows[2]), rows.join(' / '));

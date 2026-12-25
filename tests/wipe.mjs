@@ -59,14 +59,14 @@ check('기록', '수업 중인 차시는 지우지 않고 알려 줌', !!(await 
 await panel.getByRole('button', { name: '수업', exact: true }).click();
 const pick = panel.getByLabel('차시', { exact: true });
 await pick.selectOption('1-1-02');
-await panel.getByText(/방금 1-1-01.*지우고 다시 잠글까요/).waitFor(); await shot(panel, 'wipe-ask');
+await panel.getByText(/방금 통합과학1 1-1-01.*지우고 다시 잠글까요/).waitFor(); await shot(panel, 'wipe-ask');
 check('차시 바꾸기', '수업은 바로 바뀌고 조작판에서만 물어봄', await until(async () => (await get('session/lesson')) === '1-1-02') && !(await tv.getByText('다시 잠글까요').count()));
 check('차시 바꾸기', '새 차시의 활동지도 학생 주머니에 들어감', await until(async () => !!(await get('pocket/1-1-02'))) && !(await panel.getByText('주머니에 넣지 못했어요').count()));
 await panel.getByRole('button', { name: '남기기' }).click();
 check('차시 바꾸기', "'남기기'를 누르면 그대로 남음", !(await panel.locator('.t-ask').isVisible()) && !!(await get('opened/1-1-01')) && !!(await get('ink/1-1-01')));
 await until(async () => !!(await get('opened/1-1-02')));
-await pick.selectOption('1-1-01'); await panel.getByText(/방금 1-1-02/).waitFor(); await pick.selectOption('1-1-02');
-await panel.getByText(/방금 1-1-01/).waitFor();
+await pick.selectOption('1-1-01'); await panel.getByText(/방금 통합과학1 1-1-02/).waitFor(); await pick.selectOption('1-1-02');
+await panel.getByText(/방금 통합과학1 1-1-01/).waitFor();
 await panel.getByRole('button', { name: '지우고 잠그기' }).click(); await panel.getByRole('button', { name: '정말 지울까요?' }).click();
 check('차시 바꾸기', "'지우고 잠그기': 다시 잠기고 선생님 필기와 판서 장이 사라짐", await until(async () => !(await get('opened/1-1-01'))) && !(await get('boards/1-1-01')) && !(await get('progress/1-1-01')) && !(await get('pocket/1-1-01')));
 const ink = JSON.stringify(await get('ink/1-1-01')), sheet = await get(`sheets/1-1-01/${slide}/2`);

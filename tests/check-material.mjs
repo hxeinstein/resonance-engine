@@ -14,11 +14,15 @@ const S = 'sci1/classes/2';
 
 // ---------- 올리기 ----------
 await panel.getByRole('button', { name: '자료', exact: true }).click();
+// 과목 탭: 자료 폴더 이름(통합과학1, 통합과학2)으로 골라요. 폴더 이름이 다르면 BOOK에 적어요.
+const BOOK = process.env.BOOK || /통합과학\d/.exec(path.dirname(FILE).normalize('NFC'))?.[0];
+if (BOOK) await panel.getByRole('tab', { name: BOOK }).click();
 await panel.locator('input[type=file][multiple]').setInputFiles([FILE]);
 const said = await until(async () => { const t = await panel.locator('main.t-page .r-msg').innerText(); return t && !/올리는 중/.test(t) && t; }, 60000);
 const shelf = (await db('shelf/sci1')).data || {}, id = Object.keys(shelf)[0], info = shelf[id];
 check('자료', '파일이 차시를 스스로 찾아 올라감', !!id, id ? `${id} · ${info.pages}장 · ${(info.size / 1e6).toFixed(1)}MB` : said);
 if (!id) await finish();
+if (BOOK) check('자료', `${BOOK} 탭의 차시로 올라감`, JSON.parse(await readFile(new URL('../../resonance-sci1/course.json', import.meta.url), 'utf8')).units.find((u) => u.lessons.some((l) => l.id === id))?.book === BOOK, said);
 const game = info.kind === 'escape', url = `${SITE}/resonance-sci1/lessons/${id}.html`;
 const locked = async (page) => { await page.goto(url); return until(() => page.evaluate(() => (document.body.innerText.includes('아직 수업에서 열지 않은 자료예요') ? '잠김' : (window._escape || document.querySelector('.slide.r-on')) && !document.querySelector('.r-first') ? '열림' : ''))); };
 

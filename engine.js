@@ -60,9 +60,16 @@ const ICON = {
 export async function loadCourse(base) {
   const res = await fetch(new URL('course.json', base));
   if (!res.ok) throw new Error('course.json을 읽지 못했어요');
-  return res.json();
+  const course = await res.json();
+  // 한 사이트에 과목이 둘이면(통합과학1·2) 단원에 book을 적어요. id는 주소와 저장 자리라 겹치면 안 되고, 화면에는 no(없으면 id)를 보여요.
+  for (const u of course.units) for (const l of u.lessons) { l.book = u.book || ''; l.no ??= l.id; }
+  return course;
 }
 export const allLessons = (course) => course.units.flatMap((u) => u.lessons);
+export const booksOf = (course) => [...new Set(course.units.map((u) => u.book || ''))];
+// 과목까지 붙인 이름: '통합과학2 생물의 진화'. 목록에서는 번호도 함께: '통합과학2 1-1-02 생물의 진화', '★ 통합과학2 1-1 중단원 방탈출'
+export const bookTitle = (l) => (l.book ? `${l.book} ${l.title}` : l.title);
+export const lessonName = (l) => (l.kind === 'escape' ? `★ ${bookTitle(l)}` : `${l.book ? `${l.book} ` : ''}${l.no} ${l.title}`);
 
 // ---------- Firebase 연결 ----------
 // 교사와 학생은 앱 이름을 달리해서, 한 브라우저에서 둘 다 열어도 로그인이 섞이지 않아요.
@@ -1676,11 +1683,12 @@ async function home(box, say = '') {
     return;
   }
 
-  const list = el('div', { role: 'tabpanel' });
+  // 과목마다 탭이 하나예요. 과목이 하나뿐인 사이트에서는 '수업 자료' 탭 하나예요.
+  const books = booksOf(course), lists = books.map((_, i) => el('div', { role: 'tabpanel', hidden: i > 0 }));
   let opened = {}; // 이 반 수업에서 연 자료. 학생은 여기 있는 것만 열 수 있어요
-  const fillList = (known) => {
+  const fillList = (known) => books.forEach((book, at) => {
     let n = 0;
-    list.replaceChildren(...course.units.map((u) => {
+    lists[at].replaceChildren(...course.units.filter((u) => (u.book || '') === book).map((u) => {
       const can = (l) => l.ready && (l.fixed || !student || !!opened[l.id]);
       const rows = el('ol', {}, ...u.lessons.map((l) => {
         const game = l.kind === 'escape', shut = l.ready && !can(l), cells = [el('span', {}, game ? '★' : String(++n)), el('strong', {}, l.title), el('em', {}, shut ? (known ? '수업 뒤에 열려요' : '…') : l.ready ? (game ? '방탈출' : `${l.pages}쪽`) : known ? '준비 중' : '…')];
@@ -1690,23 +1698,25 @@ async function home(box, say = '') {
       if (known && !u.lessons.some(can)) return el('details', { class: 'r-unit r-shut' }, el('summary', {}, el('h2', {}, u.title), el('small', {}, student ? '아직 열린 자료가 없어요' : '아직 올린 자료가 없어요')), rows);
       return el('section', { class: 'r-unit' }, el('h2', {}, u.title), rows);
     }));
+  });
+  const newest = () => allLessons(course).filter((l) => l.ready && opened[l.id]).sort((a, b) => opened[b.id] - opened[a.id])[0]; // 우리 반이 가장 최근에 수업한 차시
+  const stockUp = async (fb) => {
+    if (student) opened = (await fb.db.get(fb.at(`${course.id}/classes/${student.cls}/opened`))).val() || {};
+    shelf.markReady(course, await shelf.readShelf(fb, course));
+    fillList(true);
+    if (!chosen) show(lists[Math.max(0, books.indexOf(newest()?.book))]); // 요즘 배우는 과목의 탭을 먼저 열어 둬요
   };
-  const stockUp = async (fb) => { if (student) opened = (await fb.db.get(fb.at(`${course.id}/classes/${student.cls}/opened`))).val() || {}; shelf.markReady(course, await shelf.readShelf(fb, course)); fillList(true); };
   fillList(false);
   const soon = el('div', { class: 'r-empty', role: 'tabpanel', hidden: true }, '문제풀이는 준비 중이에요.');
   const pocket = el('div', { role: 'tabpanel', hidden: true });
-  const names = [['수업 자료', list], ...(student ? [['나의 통통 과학 주머니', pocket]] : []), ['문제풀이(준비 중)', soon]];
-  const tabs = names.map(([name, panel], i) => el('button', {
-    type: 'button', role: 'tab', 'aria-selected': String(i === 0),
-    onclick: () => {
-      for (const [, p] of names) p.hidden = p !== panel;
-      tabs.forEach((t) => t.setAttribute('aria-selected', String(t === tabs[i])));
-      if (panel === pocket) fill();
-    },
-  }, name));
+  const names = [...books.map((book, i) => [book || '수업 자료', lists[i]]), ...(student ? [['나의 통통 과학 주머니', pocket]] : []), ['문제풀이(준비 중)', soon]];
+  let chosen = false; // 탭을 직접 눌렀으면 저절로 바꾸지 않아요
+  const show = (panel) => names.forEach(([, p], i) => { p.hidden = p !== panel; tabs[i].setAttribute('aria-selected', String(p === panel)); });
+  const pick = (panel) => { chosen = true; show(panel); if (panel === pocket) fill(); };
+  const tabs = names.map(([name, panel], i) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(i === 0), onclick: () => pick(panel) }, name));
   if (teacher) {
     const desk = new URL(`teacher.html?course=${base.pathname.split('/').filter(Boolean).pop()}`, import.meta.url).href;
-    box.replaceChildren(top(el('span', {}, '교사로 보는 중'), el('a', { class: 'r-btn', href: desk }, '조작판으로')), el('div', { class: 'r-tabs', role: 'tablist' }, ...tabs), list, soon, footer());
+    box.replaceChildren(top(el('span', {}, '교사로 보는 중'), el('a', { class: 'r-btn', href: desk }, '조작판으로')), el('div', { class: 'r-tabs', role: 'tablist' }, ...tabs), ...lists, soon, footer());
     await stockUp(await connect('teacher'));
     return;
   }
@@ -1727,9 +1737,9 @@ async function home(box, say = '') {
   box.replaceChildren(
     top(el('span', {}, `1학년 ${student.cls}반 ${student.num}번`),
       el('button', { class: 'r-btn', type: 'button', onclick: async (e) => { e.currentTarget.disabled = true; (await guarding)?.logout(); } }, '로그아웃'), into),
-    note, now, el('div', { class: 'r-tabs', role: 'tablist' }, ...tabs), list, pocket, soon, dialog, footer());
+    note, now, el('div', { class: 'r-tabs', role: 'tablist' }, ...tabs), ...lists, pocket, soon, dialog, footer());
   if (qr) { await enterClass(student, qr); return; }
-  if (why === 'pocket') tabs[1].click();
+  if (why === 'pocket') pick(pocket);
   guarding.then((G) => G && whatNow(G)).catch((e) => { console.error(e); note.textContent = '연결하지 못했어요. 인터넷을 확인하고 새로 고침해 주세요.'; });
 
   // ----- 지금 할 일: 우리 반 수업 중이면 코드 칸을, 아니면 아직 안 쓴 활동지와 지난 시간 자료를 맨 위에 보여 줘요 -----
@@ -1756,10 +1766,10 @@ async function home(box, say = '') {
       if (state !== 'todo') return;
       for (const l of rows) {
         const left = l.rows.filter((r) => r.open && r.total && !r.wrote);
-        if (left.length) todo.push(el('a', { class: 'r-row', href: `${lessonUrl(base, l.id)}#${left[0].id}` }, el('span', {}, '✎'), el('strong', {}, `아직 안 쓴 활동지 ${left.length}장`, el('small', {}, `${l.title}${l.until ? ` · ${l.until}까지` : ''}`)), el('em', { class: 'on' }, '쓰러 가기')));
+        if (left.length) todo.push(el('a', { class: 'r-row', href: `${lessonUrl(base, l.id)}#${left[0].id}` }, el('span', {}, '✎'), el('strong', {}, `아직 안 쓴 활동지 ${left.length}장`, el('small', {}, `${bookTitle(l)}${l.until ? ` · ${l.until}까지` : ''}`)), el('em', { class: 'on' }, '쓰러 가기')));
       }
-      const last = allLessons(course).filter((l) => l.ready && opened[l.id]).sort((a, b) => opened[b.id] - opened[a.id])[0];
-      if (last) todo.push(el('a', { class: 'r-row', href: lessonUrl(base, last.id) }, el('span', {}, '↺'), el('strong', {}, last.title, el('small', {}, '지난 시간에 한 것')), el('em', { class: 'on' }, '다시 보기')));
+      const last = newest();
+      if (last) todo.push(el('a', { class: 'r-row', href: lessonUrl(base, last.id) }, el('span', {}, '↺'), el('strong', {}, last.title, el('small', {}, `${last.book ? `${last.book} · ` : ''}지난 시간에 한 것`)), el('em', { class: 'on' }, '다시 보기')));
       if (todo.length) put('todo', el('h2', {}, '지금 할 일'), ...todo);
     };
     function listen() {

@@ -233,6 +233,7 @@ button.r-chip { cursor: pointer; }
 .r-tabs button[aria-selected="true"] { border-color: var(--r-ink); background: var(--r-key); box-shadow: 2px 2px 0 var(--r-ink); }
 .r-unit { margin: 28px 0 0; }
 .r-unit h2 { margin: 0 0 8px; font: 400 24px/1.3 var(--r-title); }
+.r-book { margin: 32px 0 -14px; padding: 0 0 6px; border-bottom: 3px solid var(--r-ink); font: 400 28px/1.3 var(--r-title); } /* 주머니 안의 과목 이름 */
 .r-unit ol { margin: 0; padding: 0; list-style: none; background: var(--r-card); border: var(--r-bd); border-radius: 14px; box-shadow: var(--r-shadow); overflow: hidden; }
 .r-unit li + li { border-top: 1px solid var(--r-line); }
 .r-row { display: grid; grid-template-columns: 2.2em 1fr auto; align-items: center; gap: 8px; min-height: 58px; padding: 8px 16px; color: inherit; text-decoration: none; }

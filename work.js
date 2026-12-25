@@ -3,7 +3,7 @@
 //   내 활동지  sheets/{차시}/{슬라이드}/{번호}
 //   모둠 판    groupInk/{차시}/{슬라이드}/{편성}/{모둠}
 //   모둠 자료  handoutInk/{배부}/{모둠}/{쪽}
-import { el, decode, drawStroke, follow, lessonInfo } from './engine.js';
+import { el, decode, drawStroke, follow, lessonInfo, bookTitle } from './engine.js';
 import { cells, desk, fillCell, squeeze, untilText } from './sheets.js';
 import { rosterOf, watchRoster } from './roster.js';
 
@@ -365,7 +365,7 @@ export async function grid(view, ctx, { fb, roomOf }) {
     ...Object.entries(papers).filter(([, v]) => v.lesson === L).map(([k, v]) => [`h|${k}`, `나눠 준 자료 ${untilText(v.made)}`]),
   ];
   const pick = el('select', { 'aria-label': '볼 활동', onchange: () => { chosen = pick.value; draw(); } }, ...options.map(([v, name]) => el('option', { value: v }, name)));
-  top.append(el('strong', {}, `${cls}반 · ${lessonInfo(ctx).title}`), pick);
+  top.append(el('strong', {}, `${cls}반 · ${bookTitle(lessonInfo(ctx))}`), pick);
   chosen = options[0]?.[0] || '';
   draw();
 }
