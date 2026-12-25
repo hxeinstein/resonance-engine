@@ -31,7 +31,7 @@ const five = await (await context({ hasTouch: true })).newPage(); await join(fiv
 check('개인정보', '학생 화면에는 이름이 없음', !(await five.locator('body').innerText()).includes('비밀이름'));
 await tv.getByRole('button', { name: '수업 화면 보기' }).click();
 await panel.locator('.t-tab', { hasText: '모둠' }).click();
-const chips = async () => (await panel.locator('.t-chip').allInnerTexts()).map(Number).sort((a, b) => a - b);
+const chips = async () => (await panel.locator('.t-chip').allInnerTexts()).map((t) => Number.parseInt(t, 10)).sort((a, b) => a - b);
 check('모둠', '명단에 있는 17명만 나뉨', await until(async () => JSON.stringify(await chips()) === JSON.stringify(names)));
 await panel.bringToFront(); // 뒤에 있는 창은 크롬이 화면을 1초에 한 번만 그려요
 const tap = await panel.evaluate(async () => { const b = [...document.querySelectorAll('.t-box button')].find((x) => x.textContent === '+'), t = performance.now(); b.click(); const js = performance.now() - t; await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); return [Math.round(js), Math.round(performance.now() - t)]; });

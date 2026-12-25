@@ -154,6 +154,9 @@ async function login(page, num, { cls = klass, code, pin = PIN, again = 0 } = {}
   if (await lost.count()) { await page.goto('about:blank'); return login(page, num, { cls, code, pin, again: again + 1 }); }
 }
 async function typeCode(page, code) {
+  // 우리 반 수업 중이면 첫 화면 맨 위에 코드 칸이 저절로 나와요. 아니면 '수업 들어가기' 단추로 코드 창을 열어요.
+  const card = page.locator('.r-now-class input');
+  if (await card.waitFor({ timeout: 2500 }).then(() => true, () => false)) { await card.fill(code); await page.getByRole('button', { name: '수업에 들어가기' }).click(); return; }
   await page.getByRole('button', { name: '수업 들어가기' }).click();
   await page.locator('.r-join input').fill(code);
   await page.getByRole('button', { name: '들어가기', exact: true }).click();

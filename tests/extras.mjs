@@ -24,7 +24,8 @@ const { tv, code } = await startClass(4);
 const kids = await Promise.all([1, 2].map(async (n) => { const c = await context({ hasTouch: true }); await fake(c); const p = await c.newPage(); await join(p, code, n); return p; }));
 const [a, b] = kids;
 
-check('QR', 'TV 대기 화면에 첫 화면 QR이 보임', await until(() => tv.locator('.r-qr').evaluate((n) => n.complete && n.naturalWidth > 0))); await shot(tv, 'wait-qr');
+check('QR', 'TV 대기 화면에 수업 코드가 든 QR이 보임', await until(() => tv.locator('.r-qr svg path').last().evaluate((n) => n.getBBox().width > 20)));
+const { qrSvg } = await import('../qr.js'), same = await tv.locator('.r-qr svg path').last().getAttribute('d').catch(() => ''); check('QR', 'QR 주소에 지금 코드가 들어 있음', !!same && qrSvg(`https://hxeinstein.github.io/resonance-sci1/#c${code}`).includes(same)); await shot(tv, 'wait-qr');
 check('QR', '학생 화면에는 QR이 없음', (await a.locator('.r-qr').count()) === 0);
 await tv.getByRole('button', { name: '수업 화면 보기' }).click(); await until(async () => (await current(a)) === 's01' && (await a.locator('.r-cover').count()) === 0);
 

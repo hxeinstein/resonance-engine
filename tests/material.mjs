@@ -59,8 +59,8 @@ let early, other;
 if (only.includes('lock')) {
   early = await (await context()).newPage(); other = await (await context()).newPage();
   await login(early, 5, { cls: 2 }); await login(other, 1, { cls: 3 });
-  await early.getByText('수업 뒤에 열려요').first().waitFor();
-  check('잠금', '수업 전: 첫 화면에 이름만 보이고 누를 수 없음', (await early.getByText('수업 뒤에 열려요').count()) === 3 && !(await early.locator('a.r-row').count()));
+  await early.getByText('수업 뒤에 열려요').first().waitFor({ state: 'attached' }); // 열린 자료가 없는 단원은 접혀 있어요
+  check('잠금', '수업 전: 첫 화면에 이름만 보이고 누를 수 없음', (await early.getByText('수업 뒤에 열려요').count()) === 3 && !(await early.locator('.r-unit a.r-row').count()));
   await shot(early, 'lock-1-수업전');
   check('잠금', '수업 전: 데이터베이스가 세 자료 모두 거절', (await reads(early)) === 'XXX', await reads(early));
   const mark = await early.evaluate(async () => { const { connect } = await import('/resonance-engine/engine.js'); const fb = await connect('student'); try { await fb.db.set(fb.at('sci1/classes/2/opened/1-1-esc'), 1); return '써짐'; } catch { return '막힘'; } });
@@ -265,8 +265,8 @@ if (only.includes('lock')) {
   const v = []; for (const id of ALL) v.push(await visit(early, id));
   check('잠금', '수업 뒤: 1-1-01과 방탈출은 열리고 안 한 1-1-02는 잠김', v.join() === '열림,잠김,열림', v.join());
   check('잠금', '수업하지 않은 다른 반은 여전히 거절', (await reads(other)) === 'XXX', await reads(other));
-  await early.goto(HOME); await early.locator('a.r-row').first().waitFor();
-  check('잠금', '수업 뒤: 첫 화면에서 수업한 것만 누를 수 있음', (await early.locator('a.r-row').count()) === 2 && (await early.getByText('수업 뒤에 열려요').count()) === 1);
+  await early.goto(HOME); await early.locator('.r-unit a.r-row').first().waitFor();
+  check('잠금', '수업 뒤: 첫 화면에서 수업한 것만 누를 수 있음', (await early.locator('.r-unit a.r-row').count()) === 2 && (await early.getByText('수업 뒤에 열려요').count()) === 1);
   await early.getByRole('tab', { name: '나의 통통 과학 주머니' }).click(); await early.locator('.r-pocket').first().waitFor();
   const words = await early.locator('.r-pocket em').allInnerTexts();
   check('주머니', '수업 뒤: 활동지를 모두 고칠 수 있음', words.length > 1 && words.every((x) => /쓸 수 있음/.test(x)), words.join(' / '));
@@ -287,9 +287,9 @@ if (only.includes('store')) {
   for (const id of ALL) await db(`${S}/opened/${id}`, 'PUT', Date.now()); // 세 자료를 모두 수업한 반
   const home = await (await context({ hasTouch: true })).newPage();
   await login(home, 1);
-  await home.locator('.r-row', { hasText: '방탈출' }).waitFor();
-  await until(async () => (await home.locator('a.r-row').count()) === 3);
-  const rows = await home.locator('a.r-row strong').allInnerTexts();
+  await home.locator('.r-unit .r-row', { hasText: '방탈출' }).waitFor();
+  await until(async () => (await home.locator('.r-unit a.r-row').count()) === 3);
+  const rows = await home.locator('.r-unit a.r-row strong').allInnerTexts();
   check('자료', '학생 첫 화면: 1-1-01, 1-1-02, 방탈출 차례', rows.length === 3 && /방탈출/.test(rows[2]), rows.join(' / '));
   await shot(home, 'home');
   await home.goto(`${SITE}/resonance-sci1/lessons/1-1-02.html#s26`);

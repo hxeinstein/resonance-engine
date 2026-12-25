@@ -152,7 +152,7 @@ check('다시 보기', '내 활동지로 돌아옴', await until(async () => (aw
 const past = await tc.newPage(); await past.goto(`${SITE}/resonance-sci1/lessons/1-1-01.html?live=grid&class=6&past=1`);
 await past.getByLabel('볼 활동').waitFor(); await past.getByLabel('볼 활동').selectOption({ label: (await past.getByLabel('볼 활동').locator('option').allInnerTexts()).find((x) => x.startsWith('모둠 판')) });
 check('다시 보기', '교사는 수업 뒤에 모든 모둠 판을 봄', await until(async () => (await past.locator('.r-cell').count()) === 3 && (await past.locator('.r-cell').first().locator('[data-blank="s04-order"]').innerText()) === '심장, 하루, 지구')); await sleep(400); await shot(past, 'group-past');
-await panel.getByRole('button', { name: '활동지 글' }).click(); await panel.locator('main:visible .t-classes').getByRole('button', { name: '6반' }).click();
+await panel.getByRole('button', { name: '활동지 글', exact: true }).click(); await panel.locator('main:visible .t-classes').getByRole('button', { name: '6반' }).click();
 const page = panel.locator('main:visible .t-card', { hasText: '(모둠 판' });
 check('활동지 글', '모둠 판 글이 모둠원 모두의 기록으로 보임', await until(async () => { const x = await page.first().innerText(); return x.includes('심장, 하루, 지구') && /쓴 번호 4명\s+1, 2, 3, 4/.test(x) && x.includes('펜으로 씀'); }), (await page.first().innerText().catch(() => '')).split('\n').slice(0, 3).join(' '));
 check('활동지 글', '나눠 준 자료에 쓴 것도 보임', await panel.locator('main:visible .t-card', { hasText: '나눠 준 자료' }).first().innerText().then((x) => x.includes('[암석 자료]'), () => false)); await shot(panel, 'group-works');

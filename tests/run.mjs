@@ -95,8 +95,8 @@ await typeCode(lone, code === '1234' ? '4321' : '1234');
 await lone.getByText('지금 수업 코드가 아니에요').waitFor();
 check('③', '틀린 코드로 입장 시도', true, '안내만 나오고 안 넘어감');
 await lone.goto(`${SITE}/resonance-sci1/lessons/1-1-01.html?live=student`);
-await lone.locator('.r-join[open]').waitFor();
-check('③', '코드 없이 수업 주소로 바로 열기', true, '코드 입력 화면으로 돌아감');
+await lone.locator('.r-now-class input').waitFor();
+check('③', '코드 없이 수업 주소로 바로 열기', true, '첫 화면의 코드 칸으로 돌아감');
 
 // ---------- 차시 바꾸기 ----------
 await panel.getByLabel('차시', { exact: true }).selectOption('1-1-02');
@@ -121,8 +121,7 @@ await sleep(1500);
 check('기능', '다시 로그인하면 복습 모드(혼자 넘기기 + 우리 반 필기)', (await current(students[0])) === 's02' && (await inkPixels(students[0])) > 0, 's03 → s02로 직접 넘김, 필기 보임');
 const left = await db('sci1/codes');
 check('③', '끝나면 코드가 지워짐', left.data === null && !(await db(`${S}/session/code`)).data, '두 곳 모두 없음');
-await lone.locator('.r-join input').fill(old);
-await lone.getByRole('button', { name: '들어가기', exact: true }).click(); await sleep(600);
+await lone.reload(); await typeCode(lone, old); await sleep(600);
 if (!(await lone.getByText('지금 수업 코드가 아니에요').isVisible())) throw new Error('끝난 코드 안내가 없어요');
 const dead = await db(`${S}/members/${anon.localId}`, 'PUT', { num: 5, code: old }, anon.idToken);
 check('③', '끝난 코드로는 입장 불가', dead.status === 401, `화면 안내 + 직접 쓰기 응답 ${dead.status}`);
