@@ -54,7 +54,7 @@ async function context(options = {}) {
     if (!shells && p.endsWith('/lessons/1-1-01.html')) file = process.env.LESSON || path.join(HERE, 'lesson-small.html');
     if (!existsSync(file)) return route.fulfill({ status: 404, body: '' });
     let body = await readFile(file);
-    if (p.endsWith('/course.json')) body = (shells ? String(body) : String(body).replace(/("(?:14~17|18~21)", "ready": )false/g, '$1true')).replace('"handouts": []', `"handouts": ${JSON.stringify(HANDOUTS)}`);
+    if (p.endsWith('/course.json')) body = (shells ? String(body) : String(body).replace(/("id": "1-1-0[12]".*?"ready": )false/g, '$1true')).replace('"handouts": []', `"handouts": ${JSON.stringify(HANDOUTS)}`);
     return route.fulfill({ contentType: `${TYPES[path.extname(file)] || 'application/octet-stream'}; charset=utf-8`, body });
   });
   c.setDefaultTimeout(12000);

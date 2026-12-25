@@ -26,7 +26,7 @@ export function squeeze(n) {
   n.size0 ??= n.style.fontSize;
   const over = () => (n.tagName === 'INPUT' ? n.scrollWidth > n.clientWidth + 1 : n.scrollHeight > n.clientHeight + 2);
   if (n.style.fontSize !== n.size0) n.style.fontSize = n.size0;
-  if (!over()) return;
+  if (!read(n) || !over()) return; // 빈 칸은 안내 글씨 때문에 넘친 것처럼 보일 수 있어요
   const full = parseFloat(getComputedStyle(n).fontSize);
   for (const k of [0.9, 0.8, 0.7, 0.6, 0.5]) { n.style.fontSize = `${full * k}px`; if (!over()) return; }
 }
@@ -117,7 +117,8 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
     const small = (c) => !tick(c.node) && c.node.tagName !== 'SELECT' && view.scale * parseFloat(getComputedStyle(c.node).fontSize) < 15;
     const hit = (e) => { const c = list.find((x) => x.node === e.target); return c?.on && small(c) ? c : null; };
     for (const type of ['pointerdown', 'mousedown']) view.root.addEventListener(type, (e) => { if (hit(e)) e.preventDefault(); }); // 작은 칸에 자판이 먼저 뜨지 않게
-    view.root.addEventListener('click', (e) => { const c = hit(e); if (c) big(c); });
+    // 칸마다 달아요. 임시 넘기기(#temp-nav)가 든 자료는 장에서 누르기가 멈춰서 view.root까지 올라오지 않아요.
+    for (const c of list) c.node.addEventListener('click', () => { if (c.on && small(c)) big(c); });
   }
 
   // ----- 장마다 판 하나를 이어 받아요. 한 번 연 판은 자리가 바뀌기 전까지 계속 받아요 -----

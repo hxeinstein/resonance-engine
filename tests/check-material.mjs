@@ -40,6 +40,39 @@ if (game) {
   check('방탈출', '비밀 창고와 문제 목록을 엔진이 읽음', await kid.evaluate(() => Array.isArray(window.ROOMS) && ROOMS.some((r) => r.bonus) && ROOMS.flatMap((r) => r.Q).every((q) => q.id)));
   check('방탈출', '저장과 불러오기가 같음', await kid.evaluate(() => { const a = JSON.stringify(_escape.getState()); _escape.setState(JSON.parse(a)); return Object.keys(JSON.parse(a)).join() === Object.keys(_escape.getState()).join(); }));
   await shot(tv, `${id}-교사`); await shot(kid, `${id}-학생`);
+  // 비밀 창고: 1모둠 4명이 함께 풀어요. 문제마다 오답 한 번, 정답 한 번.
+  const team = [kid];
+  for (let n = 2; n <= 4; n++) { const k = await (await context({ hasTouch: true })).newPage(); await login(k, n, { code }); await k.waitForFunction(() => window._escape && !document.querySelector('.r-cover')); team.push(k); }
+  await db(`${S}/groupSets/mtest`, 'PUT', { method: 'free', count: 1, of: { 1: 1, 2: 1, 3: 1, 4: 1 }, lesson: id, made: Date.now() });
+  await db(`${S}/session/groupSet`, 'PUT', 'mtest'); await db(`${S}/session/groupAt`, 'PUT', Date.now());
+  const every = (fn, arg) => until(async () => (await Promise.all(team.map((k) => k.evaluate(fn, arg)))).every(Boolean));
+  check('모둠', '접속한 모둠원 4명이 모두 같은 차례', !!await every(() => window.GR?.members.join() === '1201,1202,1203,1204'));
+  for (const k of team) await k.evaluate(() => { const s = _escape.getState(); s.ch = 0; s.met = 1; s.room = ROOMS.length - 2; for (const r of ROOMS) if (!r.bonus) for (const q of r.Q) s.rec[q.id] = { wrong: {}, tries: 1, hints: 0, ms: 0, done: true, skip: false, draft: null }; _escape.setState(s); });
+  const vault = await kid.evaluate(() => ROOMS.filter((r) => r.bonus).flatMap((r) => r.Q).map((q) => ({ id: q.id, a: [q.a].flat() })));
+  const choose = async (k, list) => { const b = k.locator('#pz .pick'); for (let i = 0; i < await b.count(); i++) if ((await b.nth(i).getAttribute('aria-pressed') === 'true') !== list.includes(i)) await b.nth(i).click(); await k.locator('#go').click(); };
+  const logs = async (q) => Object.values((await db(`${S}/escape/${id}/log`)).data || {}).filter((x) => x.q === q), stuck = [];
+  for (const [i, q] of vault.entries()) {
+    try {
+      await kid.evaluate((x) => { _escape.open(x); document.dispatchEvent(new CustomEvent('escape:open', { detail: { id: x } })); }, q.id);
+      if (!await every(() => document.getElementById('mod').classList.contains('on') && document.querySelectorAll('#pz .pick').length > 1)) throw new Error('모둠원 화면에 안 열림');
+      if (!i) await shot(team[1], `${id}-비밀창고`);
+      const miss = q.a.length > 1 ? q.a.slice(0, 1) : [0, 1];
+      for (const k of team.slice(0, 3)) await choose(k, miss);
+      await sleep(1200);
+      if ((await logs(q.id)).length) throw new Error('3명만 냈는데 채점됨');
+      await choose(team[3], miss);
+      if (!await until(async () => (await logs(q.id)).length === 1)) throw new Error('같은 오답이 한 번으로 안 셈');
+      await sleep(2500);
+      for (const k of team) await choose(k, q.a);
+      if (!await every((x) => !!_escape.getState().rec[x]?.done, q.id)) throw new Error('같은 정답을 내도 안 열림');
+      await sleep(4500); // 낸 답은 4초 뒤에 거둬요
+    } catch (e) { stuck.push(`${q.id}: ${e.message.split('\n')[0]}`); break; }
+  }
+  check('모둠', `비밀 창고 ${vault.length}문제: 3명은 안 되고, 4명이 같은 정답이면 열림`, !stuck.length, stuck.join(' / '));
+  await db(`${S}/session/finish`, 'PUT', true);
+  check('방탈출', "'끝내기'를 누르면 모두 정답표", !!await every(() => document.getElementById('rv').classList.contains('on')));
+  await shot(kid, `${id}-정답표`);
+  await db(`${S}/session/finish`, 'PUT', null);
 } else {
   await join(kid, code, 1);
   await tv.getByRole('button', { name: '수업 화면 보기' }).click();
@@ -84,4 +117,19 @@ check('잠금', '수업 화면을 보여 주면 그 반에 열림', !!await unti
 // ---------- 수업 뒤 ----------
 await endClass(tv); await kid.waitForURL(`${HOME}**`).catch(() => {});
 check('잠금', '수업 뒤에는 그 반 학생이 열 수 있음', (await locked(home)) === '열림');
+// 휴대폰에서는 글칸이 작아서 큰 창이 떠야 쓸 수 있어요. 활동지마다 첫 칸을 써 봐요.
+if (!game) {
+  await home.setViewportSize({ width: 800, height: 360 });
+  const papers = JSON.parse(info.sheets).filter((x) => x.cells.length), bad = [];
+  for (const s of papers) {
+    await home.goto('about:blank'); await home.goto(`${url}#${s.id}`);
+    try {
+      await home.locator('.r-save', { hasText: '칸을 눌러 쓰면' }).waitFor(); // 쓴 글을 불러오기 전에 누르면 아직 못 써요
+      await home.locator('.slide.r-on [data-blank][contenteditable]:not([contenteditable=false]), .slide.r-on textarea[data-blank]:enabled').first().click();
+      await home.locator('.r-write textarea').fill('휴대폰 답', { timeout: 4000 }); await home.getByRole('button', { name: '다 썼어요' }).click();
+      if (!await until(async () => JSON.stringify((await db(`${S}/sheets/${id}/${s.id}/5/blanks`)).data || {}).includes('휴대폰 답'), 6000)) bad.push(`${s.id} 저장`);
+    } catch { bad.push(`${s.id} 큰 창`); }
+  }
+  check('휴대폰', '집에서 휴대폰으로 써도 큰 창이 뜨고 저장됨', !bad.length, bad.join(', ') || papers.map((x) => x.id).join(' '));
+}
 await finish();
