@@ -1,12 +1,12 @@
 // 교사 조작판의 '학생 암호'와 '활동지 글' 화면
 import { el, allLessons } from './engine.js';
-import { sidOf } from './account.js';
+import { sidOf, lockText } from './account.js';
 import { lessonSheets, forgetSheets, untilText } from './sheets.js';
 import { xlsx, download, tsv } from './xlsx.js';
 import { wipeCard } from './records.js';
 import { SEATS, rosterOf, watchRoster, readNames, keepNames, parseNames } from './roster.js';
 
-const CLASSES = 8, WAIT = 10 * 60e3;
+const CLASSES = 8, WAIT = 10 * 60e3; // 잠깐 열어 주는 시간
 const TEXTS = '+text', PENS = '+pen', EXTRA = { [TEXTS]: '글상자에 쓴 글', [PENS]: '펜 필기' }; // 글칸 이름에는 +를 못 써서 겹치지 않아요
 const button = (text, onclick, kind = '') => el('button', { class: `r-btn ${kind}`, type: 'button', onclick }, text);
 // 되돌리기 어려운 일은 두 번 눌러야 해요.
@@ -35,7 +35,7 @@ export function pinsView(fb, course, first) {
   let cls = null, stops = [], set = {}, fail = {}, open = {}, roster = rosterOf(null), offset = 0, picked = null, nick = {};
   const msg = el('p', { class: 'r-msg', role: 'alert' }), tally = el('h2', {}, '반을 골라 주세요'), grid = el('div', { class: 't-grid' }), side = el('div', { class: 't-pick', hidden: true });
   const guard = (fn) => async () => { msg.textContent = ''; try { await fn(); } catch (e) { console.error(e); msg.textContent = '처리하지 못했어요. 인터넷과 로그인 상태를 확인해 주세요.'; } };
-  const lockOf = (f) => (!f ? '' : f.total >= 30 ? '잠김' : f.n >= 5 && f.at + WAIT > Date.now() + offset ? `잠김 ${Math.ceil((f.at + WAIT - Date.now() - offset) / 60e3)}분` : '');
+  const lockOf = (f) => lockText(f, Date.now() + offset);
   const windowOf = (sid) => (open[sid]?.until > Date.now() + offset ? open[sid] : null);
   const reset = async (sid, num) => {
     const signins = (await fb.db.get(at('signin'))).val() || {};
@@ -73,8 +73,8 @@ export function pinsView(fb, course, first) {
       return;
     }
     side.replaceChildren(head, ...(set[n]
-      ? [el('p', {}, lockOf(f(n)) ? '여러 번 틀려서 막혀 있어요. 초기화하면 바로 풀려요.' : '암호를 정했어요. 암호는 아무에게도 보이지 않아요.'),
-        el('div', { class: 't-row' }, sure('암호 초기화', '정말 초기화할까요?', guard(() => reset(sid, n)))),
+      ? [el('p', {}, lockOf(f(n)) ? '여러 번 틀려서 막혀 있어요. 학생이 암호를 알면 잠금만 풀고, 잊었으면 초기화하세요.' : '암호를 정했어요. 암호는 아무에게도 보이지 않아요.'),
+        el('div', { class: 't-row' }, lockOf(f(n)) ? button('잠금만 풀기', guard(() => fb.db.remove(at(`fail/${sid}`))), 'r-primary') : null, sure('암호 초기화', '정말 초기화할까요?', guard(() => reset(sid, n)))),
         el('p', { class: 't-hint' }, '초기화하면 학생이 암호를 새로 정해야 해요. 써 둔 글은 그대로 남아요.')]
       : win
         ? [el('p', {}, '이 번호를 학생에게 알려 주세요. 수업 코드 칸에 넣으면 암호를 정할 수 있어요.'), el('div', { class: 't-code' }, win.code), el('p', { class: 't-hint' }, `${untilText(win.until)}까지 쓸 수 있어요.`),
@@ -127,7 +127,7 @@ export function pinsView(fb, course, first) {
 export function worksView(fb, course, base, first) {
   const lessons = allLessons(course), titleOf = (id) => { const l = lessons.find((x) => x.id === id); return !l ? id : l.kind === 'escape' ? `★ ${l.title}` : `${id} ${l.title}`; };
   const room = (c, p) => fb.at(`${course.id}/classes/${c}/${p}`);
-  let cls = null, data = {}, pocket = {}, nums = [], lesson = null, num = null, tab = 'lesson', turn = 0, book = {}, taught = {}, wiping = false;
+  let cls = null, data = {}, pocket = {}, nums = [], lesson = null, num = null, tab = 'lesson', turn = 0, book = {}, taught = {}, wiping = false, nick = {};
   const msg = el('p', { class: 'r-msg', role: 'alert' }), body = el('div', {});
   const guard = (fn) => async () => { msg.textContent = ''; try { await fn(); } catch (e) { console.error(e); msg.textContent = '처리하지 못했어요. 인터넷과 로그인 상태를 확인해 주세요.'; } };
   const ids = (d, p) => [...new Set([...lessons.map((l) => l.id).filter((id) => d[id] || p[id]), ...Object.keys(d)])];
@@ -168,7 +168,7 @@ export function worksView(fb, course, base, first) {
     const pk = p.val() || {};
     await Promise.all(ids(d, pk).map(async (id) => {
       let list = [];
-      try { list = (await lessonSheets(base, id, course)).map((x) => ({ ...x, cells: [...x.cells] })); } catch (e) { console.warn(e); }
+      try { list = (await lessonSheets(base, id, course, fb)).map((x) => ({ ...x, cells: [...x.cells] })); } catch (e) { console.warn(e); }
       for (const [k, t] of Object.entries(teams[id] || {}).sort((a, b) => a[1].made - b[1].made)) {
         if (!d[id]?.[k]) continue;
         const from = list.find((x) => x.id === t.of);
@@ -185,8 +185,10 @@ export function worksView(fb, course, base, first) {
     return { d, pk, nums: rosterOf(r.val()).nums, books, taught: { ...op.val(), ...pr.val() } };
   }
   const answer = (cell, v) => (cell.tick ? (v === '1' ? '✓' : v) : v);
-  // 표 한 줄: 학번, 차시, 활동지, 질문, 답
+  // 표 한 줄: 학번, (이름), 차시, 활동지, 질문, 답. 이름은 이 컴퓨터에 이름 명단이 있을 때만 넣어요.
+  const namesOf = (c) => parseNames(readNames(course, c), c), called = (n) => (nick[n] ? `${n} ${nick[n]}` : String(n));
   const HEAD = ['학번', '차시', '활동지', '질문', '답'], WIDE = [8, 22, 28, 36, 70];
+  const withNames = (c, list) => { const map = namesOf(c); return Object.values(map).some(Boolean) ? { head: ['학번', '이름', ...HEAD.slice(1)], wide: [8, 10, ...WIDE.slice(1)], rows: list.map(([sid, ...r]) => [sid, map[Number(sid.slice(2))] || '', ...r]) } : { head: HEAD, wide: WIDE, rows: list }; };
   function rows(c, set, { nums, only } = {}) {
     const out = [];
     for (const id of only ? [only] : ids(set.d, set.pk)) for (const page of set.books[id] || []) for (const cell of page.cells) {
@@ -198,12 +200,14 @@ export function worksView(fb, course, base, first) {
   const day = () => new Date().toLocaleDateString('sv');
   const copy = (list) => guard(async () => {
     if (!list.length) { msg.textContent = '복사할 글이 없어요.'; return; }
-    await navigator.clipboard.writeText(tsv([HEAD, ...list]));
+    const t = withNames(cls, list);
+    await navigator.clipboard.writeText(tsv([t.head, ...t.rows]));
     msg.textContent = `${list.length}칸을 복사했어요. 엑셀이나 한글에 붙여 넣으세요.`;
   });
   const save = (list, name) => guard(async () => {
     if (!list.length) { msg.textContent = '내려받을 글이 없어요.'; return; }
-    download(xlsx([{ name: '활동지 글', widths: WIDE, rows: [HEAD, ...list] }]), `${name} ${day()}.xlsx`);
+    const t = withNames(cls, list);
+    download(xlsx([{ name: '활동지 글', widths: t.wide, rows: [t.head, ...t.rows] }]), `${name} ${day()}.xlsx`);
   });
 
   const range = () => Array.from({ length: SEATS }, (_, i) => i + 1).filter((n) => nums.includes(n) || Object.values(data).some((l) => Object.values(l).some((s) => s[n])));
@@ -239,19 +243,20 @@ export function worksView(fb, course, base, first) {
     return [el('div', { class: 't-tools' }, pick, button('복사', copy(lines)), button('엑셀 받기', save(lines, `${cls}반 ${titleOf(lesson)}`)), el('a', { class: 'r-btn', target: '_blank', href: new URL(`lessons/${lesson}.html?live=grid&class=${cls}&past=1`, base).href }, '펜 필기·모둠 판 보기'), wipe), card, deadline(),
       ...(book[lesson] || []).map((page) => {
         const got = data[lesson]?.[page.id] || {}, yes = range().filter((n) => got[n]), no = range().filter((n) => !got[n]);
+        const said = (cell) => yes.filter((n) => got[n][cell.id]), full = page.cells.filter((c) => said(c).length), empty = page.cells.filter((c) => !said(c).length);
+        if (!page.cells.length && !yes.length) return el('section', { class: 't-card' }, el('h2', {}, page.title), el('p', { class: 't-hint' }, '글칸이 없는 활동이에요. 학생이 펜이나 글상자로 쓰면 여기에 나와요.'));
         return el('section', { class: 't-card' }, el('h2', {}, page.title, page.after ? el('span', { class: 't-tag' }, '수업 뒤에도') : null),
-          el('p', { class: 't-who' }, el('b', {}, `쓴 번호 ${yes.length}명`), ` ${yes.join(', ') || '없음'}`), el('p', { class: 't-who' }, el('b', {}, `안 쓴 번호 ${no.length}명`), ` ${no.join(', ') || '없음'}`),
-          ...page.cells.map((cell) => {
-            const said = yes.filter((n) => got[n][cell.id]);
-            return el('details', { open: true }, el('summary', {}, `${cell.label} (${said.length}명)`), el('dl', { class: 't-says' }, ...said.flatMap((n) => [el('dt', {}, el('button', { type: 'button', title: '이 학생 글만 보기', onclick: () => { num = n; tab = 'one'; draw(); } }, `${n}번`)), el('dd', {}, answer(cell, got[n][cell.id]))])));
-          }));
+          el('p', { class: 't-who' }, el('b', {}, `쓴 번호 ${yes.length}명`), ` ${yes.map(called).join(', ') || '없음'}`),
+          el('p', { class: 't-who' }, el('b', {}, `안 쓴 번호 ${no.length}명`), ` ${no.map(called).join(', ') || '없음'}`, no.length && yes.length ? el('button', { class: 't-mini', type: 'button', 'aria-label': '안 쓴 번호 복사', onclick: guard(async () => { await navigator.clipboard.writeText(no.map(called).join(', ')); msg.textContent = `안 쓴 번호 ${no.length}명을 복사했어요.`; }) }, '복사') : null),
+          ...full.map((cell) => el('details', { open: true }, el('summary', {}, `${cell.label} (${said(cell).length}명)`), el('dl', { class: `t-says${Object.values(nick).some(Boolean) ? ' t-named' : ''}` }, ...said(cell).flatMap((n) => [el('dt', {}, el('button', { type: 'button', title: '이 학생 글만 보기', onclick: () => { num = n; tab = 'one'; draw(); } }, `${n}번${nick[n] ? ` ${nick[n]}` : ''}`)), el('dd', {}, answer(cell, got[n][cell.id]))])))),
+          empty.length ? el('details', { class: 't-none' }, el('summary', {}, `아직 아무도 안 쓴 칸 ${empty.length}개`), el('ul', {}, ...empty.map((c) => el('li', {}, c.label)))) : null);
       })];
   }
   function byStudent() {
-    const seats = el('div', { class: 't-grid t-small' }, ...range().map((n) => el('button', { type: 'button', class: `t-seat${wrote(n) ? ' on' : ''}`, 'aria-pressed': String(num === n), onclick: () => { num = n; draw(); } }, String(n))));
+    const seats = el('div', { class: 't-grid t-small' }, ...range().map((n) => el('button', { type: 'button', class: `t-seat${wrote(n) ? ' on' : ''}`, 'aria-pressed': String(num === n), onclick: () => { num = n; draw(); } }, String(n), nick[n] ? el('i', {}, nick[n]) : null)));
     if (!num) return [seats, el('p', { class: 'r-empty' }, '번호를 누르면 그 학생이 쓴 글만 모아서 보여요.')];
     const lines = rows(cls, now(), { nums: [num] });
-    return [seats, el('div', { class: 't-tools' }, el('strong', {}, `${cls}반 ${num}번 · ${lines.length}칸`), button('복사', copy(lines)), button('엑셀 받기', save(lines, `${sidOf(cls, num)} 활동지 글`))),
+    return [seats, el('div', { class: 't-tools' }, el('strong', {}, `${cls}반 ${num}번${nick[num] ? ` ${nick[num]}` : ''} · ${lines.length}칸`), button('복사', copy(lines)), button('엑셀 받기', save(lines, `${sidOf(cls, num)} 활동지 글`))),
       ...ids(data, pocket).filter((id) => Object.values(data[id] || {}).some((s) => s[num])).map((id) => el('section', { class: 't-card' }, el('h2', {}, titleOf(id)),
         ...book[id].filter((page) => data[id][page.id]?.[num]).map((page) => el('div', {}, el('h3', {}, page.title),
           el('dl', { class: 't-one' }, ...page.cells.filter((c) => data[id][page.id][num][c.id]).flatMap((c) => [el('dt', {}, c.label), el('dd', {}, answer(c, data[id][page.id][num][c.id]))])))))),
@@ -272,7 +277,7 @@ export function worksView(fb, course, base, first) {
     data = got.d; pocket = got.pk; nums = got.nums; book = got.books; taught = got.taught;
     draw();
   }
-  const picker = classPicker((c) => { cls = c; num = null; lesson = null; wiping = false; body.replaceChildren(el('p', { class: 'r-empty' }, '글을 모으는 중이에요…')); guard(fetchAll)(); });
+  const picker = classPicker((c) => { cls = c; nick = namesOf(c); num = null; lesson = null; wiping = false; body.replaceChildren(el('p', { class: 'r-empty' }, '글을 모으는 중이에요…')); guard(fetchAll)(); });
 
   // ---------- 새 학년도 ----------
   // 같은 학번을 새 학생이 쓰게 되므로, 지난 글을 모두 내려받은 뒤에만 비울 수 있어요.
@@ -290,7 +295,7 @@ export function worksView(fb, course, base, first) {
   year.append(el('p', {}, '3월에 새 학생이 같은 학번을 쓰기 전에 해 주세요. 먼저 8개 반의 글을 엑셀로 받고, 그다음에 학생 글과 암호, 빠진 번호, 이 컴퓨터의 이름 명단을 비워요. 선생님 필기와 진도는 그대로 남아요.'),
     el('div', { class: 't-row' }, button('① 8개 반 글 엑셀로 받기', guard(async () => {
       const books = [];
-      for (let c = 1; c <= CLASSES; c++) { const got = await load(c), list = rows(c, got); books.push({ name: `${c}반`, widths: WIDE, rows: [HEAD, ...list] }); }
+      for (let c = 1; c <= CLASSES; c++) { const got = await load(c), t = withNames(c, rows(c, got)); books.push({ name: `${c}반`, widths: t.wide, rows: [t.head, ...t.rows] }); }
       download(xlsx(books), `활동지 글 전체 ${day()}.xlsx`);
       wipe.disabled = false;
       msg.textContent = '받은 엑셀 파일을 열어서 확인한 다음에 비워 주세요.';

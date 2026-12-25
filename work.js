@@ -4,7 +4,7 @@
 //   모둠 판    groupInk/{차시}/{슬라이드}/{편성}/{모둠}
 //   모둠 자료  handoutInk/{배부}/{모둠}/{쪽}
 import { el, decode, drawStroke, follow, lessonInfo } from './engine.js';
-import { cells, desk, fillCell, untilText } from './sheets.js';
+import { cells, desk, fillCell, squeeze, untilText } from './sheets.js';
 import { rosterOf, watchRoster } from './roster.js';
 
 export const kindOf = (slide) => (slide.classList.contains('r-board') ? 'board' : slide.dataset.type || 'normal');
@@ -241,7 +241,7 @@ function tile(view, { fb, at, names, foot }) {
     ctx.setTransform(k, 0, 0, k, 0, 0);
     for (const s of [...Object.values(v.strokes || {}), ...Object.values(v.marks?.strokes || {})]) drawStroke(ctx, { ...s, points: decode(s.pts) }, names());
     layer.replaceChildren(...Object.entries({ ...v.texts, ...v.marks?.texts }).map(([id, d]) => view.noteNode(id, d)));
-    for (const [n, first] of fields) fillCell(n, v.blanks?.[n.dataset.blank] ?? first);
+    for (const [n, first] of fields) { fillCell(n, v.blanks?.[n.dataset.blank] ?? first); squeeze(n); }
     node.classList.toggle('r-blank', !value);
   };
   const later = () => { timer ||= setTimeout(paint, 200); };

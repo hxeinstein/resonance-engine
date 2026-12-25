@@ -50,6 +50,8 @@ export async function known(course, sid) {
   const { fb } = await open();
   return { ...who, set: (await fb.db.get(fb.at(`pins/${course.id}/pinset/${who.cls}/${who.num}`))).val() === true };
 }
+// 조작판에 보이는 짧은 말. t: 서버 시각
+export const lockText = (f, t) => (!f ? '' : f.total >= TOTAL ? '잠김' : f.n >= TRIES && f.at + WAIT > t ? `잠김 ${Math.ceil((f.at + WAIT - t) / 60e3)}분` : '');
 const locked = (f) => {
   if (f.total >= TOTAL) return '여러 번 틀려서 막혔어요. 선생님께 초기화해 달라고 말씀드려요.';
   const left = f.n >= TRIES ? f.at + WAIT - now() : 0;
@@ -163,70 +165,102 @@ const NOTES = {
   time: '로그인한 지 오래되어 로그아웃했어요.',
   gone: '로그인이 풀렸어요. 다시 로그인해 주세요.',
 };
-const digits = (label, hint, secret = false, max = 4) => el('label', { class: 'r-field' }, el('span', {}, label), el('input', {
-  inputmode: 'numeric', autocomplete: 'off', maxlength: String(max), placeholder: hint, 'aria-label': label,
-  ...(secret && { type: 'password', autocomplete: 'new-password' }),
-}));
-const boxOf = (field) => field.lastChild;
+// 암호 칸에는 '보기' 단추가 있어서, 잘못 누른 숫자를 눈으로 확인할 수 있어요.
+const digits = (label, hint, secret = false, max = 4) => {
+  const input = el('input', { inputmode: 'numeric', autocomplete: 'off', maxlength: String(max), placeholder: hint, 'aria-label': label, ...(secret && { type: 'password', autocomplete: 'new-password' }) });
+  const peek = secret && el('button', { class: 'r-peek', type: 'button', 'aria-pressed': 'false', 'aria-label': '숫자 보기', onclick: () => {
+    const on = input.type === 'password';
+    input.type = on ? 'text' : 'password'; peek.textContent = on ? '숨기기' : '보기'; peek.setAttribute('aria-pressed', String(on)); input.focus();
+  } }, '보기');
+  return el('label', { class: 'r-field' }, el('span', {}, label), el('span', { class: 'r-digits' }, input, peek || null));
+};
+const boxOf = (field) => field.querySelector('input');
+const secretOf = (field) => !!field.querySelector('.r-peek');
 
 // 버튼을 눌렀을 때 한 번만 처리하고, 안내를 같은 자리에 보여 줘요.
 function formOf({ title, fields, ok, act, back, hint }) {
   const msg = el('p', { class: 'r-msg', role: 'alert' }), button = el('button', { class: 'r-btn r-primary', type: 'submit' }, ok);
+  let missed = 0; // 두 번 틀리면 저절로 보내지 않고 단추를 기다려요. 암호를 서두르다 막히지 않게요
   const form = el('form', { class: 'r-form', onsubmit: async (e) => {
     e.preventDefault();
     if (button.disabled) return;
+    // 자판의 '다음'을 눌렀는데 뒤에 빈칸이 있으면, 보내지 않고 그 칸으로 가요.
+    const boxes = fields.map(boxOf), here = boxes.indexOf(document.activeElement), empty = here >= 0 && boxes[here].value ? boxes.find((b, i) => i > here && !b.value) : null;
+    if (empty && !e.submitter?.pressed) { empty.focus(); return; }
     button.disabled = true; msg.textContent = '';
     try { await act(...fields.map((f) => boxOf(f).value.trim())); } catch (err) {
       if (!(err instanceof Refused)) console.error(err);
       msg.textContent = err instanceof Refused ? err.message : '연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.';
-      for (const f of fields) if (boxOf(f).type === 'password') boxOf(f).value = '';
+      missed++;
+      for (const f of fields) if (secretOf(f)) boxOf(f).value = '';
+      for (const f of fields) boxOf(f).was = boxOf(f).value.length;
       button.disabled = false;
-      (fields.map(boxOf).find((i) => !i.value) || boxOf(fields[0])).focus();
+      const again = fields.map(boxOf).find((i) => !i.value) || boxOf(fields[0]);
+      again.focus(); again.select();
       return;
     }
     button.disabled = false;
   } }, el('h2', {}, title), hint ? el('p', { class: 'r-hint' }, hint) : null, ...fields, msg,
   el('div', { class: 'r-actions' }, back ? el('button', { class: 'r-btn', type: 'button', onclick: back }, '뒤로') : null, button));
+  // 단추를 직접 누른 것과 자판으로 보낸 것을 구별해요.
+  button.addEventListener('pointerdown', () => { button.pressed = true; setTimeout(() => { button.pressed = false; }, 800); });
+  fields.forEach((f, i) => {
+    const box = boxOf(f), last = i === fields.length - 1;
+    box.was = box.value.length;
+    box.setAttribute('enterkeyhint', last ? 'go' : 'next');
+    box.addEventListener('input', () => {
+      const only = box.value.replace(/\D/g, '');
+      if (only !== box.value) box.value = only;
+      // 하나씩 눌러서 4자리가 다 찼을 때만 저절로 넘어가요(붙여 넣은 것은 단추를 기다려요). 6자리 칸은 길이를 알 수 없어 그대로 둬요.
+      const full = box.maxLength === 4 && only.length === 4 && box.was === 3;
+      box.was = only.length;
+      if (!full) return;
+      const next = fields.map(boxOf).find((b) => b.value.length < 4);
+      if (next) next.focus(); else if (missed < 2) form.requestSubmit(button);
+    });
+  });
   return form;
 }
 const four = (v, what) => { if (!/^\d{4}$/.test(v)) throw new Refused(`${what} 숫자 4자리를 넣어 주세요.`); };
 
-// done({who, code}): 로그인이 끝났을 때. 수업 코드로 처음 암호를 정했으면 code도 줘서 바로 수업에 들어가요.
-export function loginCard(course, done, why = '') {
+// done({who, code}): 로그인이 끝났을 때. 수업 코드를 알면(처음 암호를 정했거나 TV QR로 들어왔으면) code도 줘서 바로 수업에 들어가요.
+// known4: TV QR 주소에 들어 있던 수업 코드
+export function loginCard(course, done, why = '', known4 = '') {
   const box = el('div', { class: 'r-login' });
   const put = (form) => { box.replaceChildren(form); form.querySelector('input').focus({ preventScroll: true }); };
   const askSid = (note = '', old = '') => {
     const sid = digits('학번', '예: 1203');
     boxOf(sid).value = old;
     put(formOf({
-      title: '학번을 넣어 주세요', hint: note || '1학년 2반 3번은 1203이에요.', fields: [sid], ok: '다음',
+      title: '학번을 넣어 주세요', hint: note || (known4 ? '학번과 암호를 넣으면 바로 수업에 들어가요. 1학년 2반 3번은 1203이에요.' : '1학년 2반 3번은 1203이에요.'), fields: [sid], ok: '다음',
       act: async (v) => { four(v, '학번'); const who = await known(course, v); (who.set ? askPin : askNew)(who); },
     }));
   };
   const askPin = (who) => put(formOf({
     title: `${sidName(who)} 암호를 넣어 주세요`, hint: '암호를 잊었으면 선생님께 초기화해 달라고 말씀드려요.', fields: [digits('암호', '숫자 4자리', true)], ok: '로그인', back: () => askSid('', who.sid),
-    act: async (pin) => { four(pin, '암호'); await done({ who: await signIn(course, who, pin) }); },
+    act: async (pin) => { four(pin, '암호'); await done({ who: await signIn(course, who, pin), code: known4 || null }); },
   }));
-  const askNew = (who) => put(formOf({
-    title: `${sidName(who)}, 처음이네요. 암호를 정해 주세요`, hint: '수업 시간에 TV에 보이는 수업 코드가 필요해요. 다른 곳에서 쓰는 암호는 쓰지 마세요.',
-    fields: [digits('수업 코드', 'TV에 보이는 4자리', false, 6), digits('새 암호', '숫자 4자리', true), digits('한 번 더', '같은 암호', true)], ok: '암호 정하기', back: () => askSid('', who.sid),
+  const askNew = (who) => { const codeField = digits('수업 코드', 'TV에 보이는 4자리', false, 6); boxOf(codeField).value = known4; codeField.hidden = !!known4; put(formOf({
+    title: `${sidName(who)}, 처음이네요. 암호를 정해 주세요`, hint: `${known4 ? '수업 코드는 QR에 들어 있었어요.' : '수업 시간에 TV에 보이는 수업 코드가 필요해요.'} 다른 곳에서 쓰는 암호는 쓰지 마세요.`,
+    fields: [codeField, digits('새 암호', '숫자 4자리', true), digits('한 번 더', '같은 암호', true)], ok: '암호 정하기', back: () => askSid('', who.sid),
     act: async (code, pin, again) => {
       if (!/^(\d{4}|\d{6})$/.test(code)) throw new Refused('수업 코드를 넣어 주세요.');
       four(pin, '암호');
       const easy = weak(pin, who.sid);
       if (easy) throw new Refused(easy);
       if (pin !== again) throw new Refused('두 암호가 달라요. 다시 넣어 주세요.');
-      await done({ who: await setPin(course, who, pin, code), code: code.length === 4 ? code : null });
+      const made = await setPin(course, who, pin, code).catch((e) => { codeField.hidden = false; throw e; }); // QR의 코드가 지난 것이면 칸을 보여 줘서 고치게 해요
+      await done({ who: made, code: code.length === 4 ? code : null });
     },
-  }));
+  })); if (known4) box.querySelectorAll('input')[1].focus({ preventScroll: true }); };
   setTimeout(() => connect('student').catch(() => {})); // 학번을 넣는 동안 미리 연결해 둬요
   box.start = () => askSid(NOTES[why]);
   box.start();
   return box;
 }
-export function codeForm(course, who, go, close) {
+export function codeForm(course, who, go, { close, title = 'TV에 보이는 수업 코드를 넣어 주세요', hint = '', ok = '들어가기' } = {}) {
   return formOf({
-    title: 'TV에 보이는 수업 코드를 넣어 주세요', fields: [digits('수업 코드', '숫자 4자리')], ok: '들어가기', back: close,
+    title, hint, fields: [digits('수업 코드', '숫자 4자리')], ok, back: close,
     act: async (code) => { four(code, '수업 코드'); go(await joinClass(course, who, code)); },
   });
 }

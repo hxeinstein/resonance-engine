@@ -16,13 +16,47 @@ export function markReady(course, shelf) {
   return course;
 }
 
+// ---------- 이 기기에 받아 둔 자료 ----------
+// 한 태블릿을 여러 반이 돌려 쓰고 새로 고침도 잦아서, 최근에 받은 자료 몇 개를 브라우저(IndexedDB)에 둬요.
+// 꺼내 쓰기 전에 늘 서버에 볼 수 있는지 물어봐요. 우리 반이 아직 안 연 자료는 이 기기에 있어도 열리지 않아요.
+const KEEP = 4;
+const shelfDb = () => new Promise((ok, no) => {
+  const r = indexedDB.open('hi-science', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('materials', { keyPath: 'key' });
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error('막힘'));
+});
+const ask = async (mode, act) => { const d = await shelfDb(); try { return await new Promise((ok, no) => { const t = d.transaction('materials', mode), r = act(t.objectStore('materials')); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } };
+const kept = (key) => Promise.race([ask('readonly', (s) => s.get(key)).catch(() => null), wait(2000).then(() => null)]); // 저장소가 대답이 없으면 기다리지 않아요
+// 언제 썼는지는 따로 적어요(큰 자료를 볼 때마다 다시 쓰지 않게).
+const usedAt = (key) => { let u = {}; try { u = JSON.parse(localStorage.getItem('resonance.kept')) || {}; if (key) { u[key] = Date.now(); localStorage.setItem('resonance.kept', JSON.stringify(u)); } } catch { /* 저장이 막힌 브라우저 */ } return u; };
+async function keep(key, at, html) {
+  try {
+    await ask('readwrite', (s) => s.put({ key, at, html }));
+    const u = usedAt(key), old = (await ask('readonly', (s) => s.getAllKeys())).sort((a, b) => (u[b] || 0) - (u[a] || 0)).slice(KEEP);
+    if (old.length) { await ask('readwrite', (s) => { for (const k of old) s.delete(k); }); for (const k of old) delete u[k]; localStorage.setItem('resonance.kept', JSON.stringify(u)); }
+  } catch (e) { console.warn('자료를 기기에 담아 두지 못했어요', e); } // 저장 공간이 없거나 막힌 브라우저: 다음에 다시 받아요
+}
+
 export async function readMaterial(fb, course, id) {
-  for (let i = 0; ; i++) {
-    try { return (await fb.db.get(fb.at(`materials/${course.id}/${id}`))).val(); } catch (e) {
-      if (i >= 2 || /permission.denied/i.test(`${e.code} ${e.message}`)) throw e;
-      await wait(1500);
+  const path = `materials/${course.id}/${id}`, key = `${course.id}/${id}`;
+  const again = async (p) => {
+    for (let i = 0; ; i++) {
+      try { return (await fb.db.get(fb.at(p))).val(); } catch (e) {
+        if (i >= 2 || /permission.denied/i.test(`${e.code} ${e.message}`)) throw e;
+        await wait(1500);
+      }
     }
+  };
+  const madeAt = async () => (await again(`shelf/${course.id}/${id}`))?.at;
+  if (usedAt()[key]) { // 받아 둔 적이 있을 때만 저장소를 열어요. 처음 여는 자료는 예전과 똑같은 빠르기예요.
+    // 자료 아래의 빈 자리를 읽어 보면, 자료를 받지 않고도 볼 수 있는지 알 수 있어요(규칙은 자료와 같아요).
+    const [mine, at] = await Promise.all([kept(key), madeAt().catch(() => null), again(`${path}/_`)]);
+    if (mine && at && at === mine.at) { usedAt(key); return mine.html; }
   }
+  const before = madeAt().catch(() => null), html = await again(path);
+  // 담아 두기는 수업 화면이 다 뜬 뒤에 천천히. 받는 사이에 새 자료가 올라왔으면 시각이 달라서 담지 않아요.
+  if (html) setTimeout(async () => { const at = await before; if (at && at === await madeAt().catch(() => null)) keep(key, at, html); }, 6000);
+  return html;
 }
 
 // 받은 자료를 지금 문서에 그대로 심어요. 주소가 바뀌지 않아서 유튜브가 출처를 알아볼 수 있어요.

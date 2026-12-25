@@ -47,7 +47,8 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
   // 모아 보기('all')와 따라 보기(번호)는 볼 때만 열어요. 안 볼 때는 접속도 쓰지 않아요.
   let looking = null;
   const lens = el('div', { class: 't-lens', hidden: true }), lensName = el('strong', {}), lensHole = el('div', { class: 't-hole' });
-  lens.append(el('div', { class: 't-lenstop' }, lensName, btn('닫기', () => look(null))), lensHole);
+  const lensOut = el('a', { class: 'r-btn', target: '_blank', rel: 'noopener' }, '새 창으로 크게');
+  lens.append(el('div', { class: 't-lenstop' }, lensName, lensOut, btn('닫기', () => look(null))), lensHole);
   screen.append(lens);
   const look = (what) => { looking = looking === what ? null : what; draw(); };
   const drawLens = () => {
@@ -55,7 +56,8 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
     if (!live()) looking = null;
     const src = looking ? new URL(`lessons/${session.lesson}.html?class=${cls}&${looking === 'all' ? 'live=grid' : `live=watch&num=${looking}`}`, base).href : '';
     if (lens.src === src) return;
-    lens.src = src; lens.hidden = !src;
+    lens.src = src; lens.hidden = !src; lensOut.href = src || '#';
+    left.classList.toggle('t-look', !!src); // 보는 동안에는 화면을 크게
     lensName.textContent = looking === 'all' ? '모아 보기' : `${looking}번이 보고 있는 화면`;
     lensHole.replaceChildren(...(src ? [el('iframe', { title: lensName.textContent, src })] : []));
   };
@@ -69,9 +71,11 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
   const gather = btn('모아 보기', () => look('all'));
   seatBox.append(el('div', { class: 't-row t-short' }, every, gather, act));
   // 이름은 '명단·암호' 화면에서 이 컴퓨터에만 적어 둔 것이에요.
+  let nick = {};
   function drawNames() {
-    const map = now().cls ? parseNames(readNames(course, now().cls), now().cls) : {};
-    seats.forEach((s, i) => { s.nick.textContent = map[i + 1] || ''; s.nick.hidden = !map[i + 1]; });
+    nick = now().cls ? parseNames(readNames(course, now().cls), now().cls) : {};
+    seats.forEach((s, i) => { s.nick.textContent = nick[i + 1] || ''; s.nick.hidden = !nick[i + 1]; });
+    drawnTeams = '';
   }
   seats.forEach((s, i) => { s.addEventListener('click', () => { picked = picked === i + 1 ? null : i + 1; draw(); }); });
   function drawStudents() {
@@ -84,7 +88,7 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
     });
     act.hidden = !picked;
     if (picked) {
-      who.textContent = `${picked}번`;
+      who.textContent = `${picked}번${nick[picked] ? ` ${nick[picked]}` : ''}`;
       allow.textContent = has.includes(picked) ? '쓰기 권한 거두기' : '쓰기 권한 주기'; pressed(allow, has.includes(picked));
       stage.textContent = isSpot(picked) ? '발표 끝' : '발표'; pressed(stage, isSpot(picked));
       follow.textContent = looking === picked ? '따라 보기 끝' : '따라 보기'; pressed(follow, looking === picked);
@@ -94,6 +98,24 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
     every.textContent = all ? '전체 발표 끝내기' : '전체 발표시키기'; pressed(every, all);
     pressed(gather, looking === 'all');
   }
+
+  // ---------- 활동지를 누가 썼는지 ----------
+  // 개인 활동지를 하는 동안에만 그 장의 글을 이어 받아서, 학생 칸 아래에 쓴 만큼 줄을 채워요. 글 내용은 여기에 보이지 않아요.
+  let sheet = null;
+  function watchSheet() {
+    const { cls, session } = now(), on = live() && session.mode === 'sheet' && !session.groupSet && !session.wait, key = on ? `${cls}|${session.lesson}|${session.slide}` : '';
+    if ((sheet?.key || '') === key) return;
+    sheet?.stop(); sheet = null;
+    if (!on) return;
+    const info = JSON.parse(allLessons(course).find((l) => l.id === session.lesson)?.info?.sheets || '[]').find((x) => x.id === session.slide), texts = info?.cells.filter((c) => !c.tick);
+    const s = sheet = { key, total: texts ? texts.length : 1, of: {}, stop: () => {} };
+    s.stop = fb.db.onValue(room(cls, `sheets/${session.lesson}/${session.slide}`), (x) => {
+      s.of = {};
+      x.forEach((m) => { const n = Object.keys(m.child('blanks').val() || {}).length, hand = m.child('strokes').exists() || m.child('texts').exists(); if (n || hand) s.of[m.key] = { n, hand }; });
+    }, () => {});
+  }
+  // 쓰는 칸이 없는 활동(카드 놓기 등)에서는 누가 펜으로 쓰기 전까지 보여 주지 않아요.
+  const wrote = () => (sheet && (sheet.total || Object.keys(sheet.of).length) ? sheet : null);
 
   // ---------- 모둠 ----------
   let draft = null, held = null;
@@ -107,7 +129,7 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
   });
   const teams = (of, count) => {
     const chip = (n) => {
-      const c = el('button', { class: 't-chip', type: 'button', draggable: 'true', 'aria-pressed': String(held === n), onclick: (e) => { if (held && of[held] !== of[n]) return; /* 다른 모둠의 번호를 눌러도 그 모둠으로 옮겨요 */ e.stopPropagation(); held = held === n ? null : n; draw(); } }, String(n));
+      const c = el('button', { class: 't-chip', type: 'button', draggable: 'true', 'aria-pressed': String(held === n), onclick: (e) => { if (held && of[held] !== of[n]) return; /* 다른 모둠의 번호를 눌러도 그 모둠으로 옮겨요 */ e.stopPropagation(); held = held === n ? null : n; draw(); } }, String(n), nick[n] ? el('i', {}, nick[n]) : null);
       c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(n)); });
       return c;
     };
@@ -249,7 +271,7 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
   function draw() {
     const { session, cls } = now();
     row.hidden = !live();
-    drawLens();
+    drawLens(); watchSheet();
     if (!live()) { for (const [, b, k] of boxes) if (b !== seatBox) { b.hidden = true; k.setAttribute('aria-expanded', 'false'); } return; }
     if (shownLesson !== `${cls}|${session.lesson}`) {
       shownLesson = `${cls}|${session.lesson}`; extras = {}; stopExtras?.();
@@ -262,7 +284,7 @@ export function classTools({ fb, course, base, room, now, say, guard, left, scre
     drawTools();
   }
   return {
-    row, boxes: [groupBox, extraBox, toolBox], draw, drawNames, restock,
+    row, boxes: [groupBox, extraBox, toolBox], draw, drawNames, restock, wrote,
     choose(c) {
       stops.forEach((s) => s()); stopExtras?.(); stopExtras = null; shownLesson = null;
       perms = {}; sets = {}; draft = null; held = null; picked = null; looking = null; drawnTeams = drawnExtras = '';

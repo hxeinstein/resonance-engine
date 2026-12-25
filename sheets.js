@@ -20,6 +20,16 @@ const show = (n, v) => {
   else if (field(n)) n.value = v;
   else if (n.innerText !== v) n.textContent = v;
 };
+// 작은 칸에 길게 쓰면 글이 잘려 보여서, 다 들어갈 때까지 글씨를 줄여요(원래 크기의 절반까지). 짧아지면 다시 커져요.
+export function squeeze(n) {
+  if (tick(n) || n.tagName === 'SELECT' || !n.clientHeight) return;
+  n.size0 ??= n.style.fontSize;
+  const over = () => (n.tagName === 'INPUT' ? n.scrollWidth > n.clientWidth + 1 : n.scrollHeight > n.clientHeight + 2);
+  if (n.style.fontSize !== n.size0) n.style.fontSize = n.size0;
+  if (!over()) return;
+  const full = parseFloat(getComputedStyle(n).fontSize);
+  for (const k of [0.9, 0.8, 0.7, 0.6, 0.5]) { n.style.fontSize = `${full * k}px`; if (!over()) return; }
+}
 const lock = (n, on) => {
   if (mark(n)) { n.inert = on; return; }
   if (field(n)) { n.disabled = on; return; }
@@ -75,6 +85,7 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
     c.value = value;
     if (c.value.length > LONG) { c.value = c.value.slice(0, LONG); view.toast(`한 칸에는 ${LONG}자까지 쓸 수 있어요.`); }
     c.dirty = true; c.failed = false;
+    squeeze(c.node);
     // 쓰다가 1초 멈추면 저장하고, 계속 쓰고 있어도 5초에 한 번은 저장해요. 모두가 보고 있으면 더 자주 보내요.
     c.since ||= Date.now();
     clearTimeout(c.timer);
@@ -87,16 +98,16 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
     if (mark(c.node)) c.node.addEventListener('click', () => typed(c));
     // 라디오 단추는 하나를 고르면 같은 묶음의 다른 단추가 꺼져서, 묶음을 모두 저장해요.
     c.node.addEventListener('input', () => { for (const x of c.node.type === 'radio' && c.node.name ? list.filter((o) => o.node.name === c.node.name) : [c]) typed(x); });
-    c.node.addEventListener('blur', () => { if (c.dirty) save(c); else if (c.loaded) show(c.node, c.saved); });
-    if (!c.node.getAttribute('aria-label')) c.node.setAttribute('aria-label', c.node.dataset.label || '쓰는 칸');
+    c.node.addEventListener('blur', () => { if (c.dirty) save(c); else if (c.loaded) { show(c.node, c.saved); squeeze(c.node); } });
   }
 
   // 글자가 작게 보이는 화면(휴대폰)에서는 칸을 누르면 큰 창에서 써요. 저장하는 길은 똑같아요.
   const big = (c) => {
     const area = el('textarea', { maxlength: String(LONG), 'aria-label': '크게 쓰기' }), note = el('span', {}), path = c.path;
     area.value = c.dirty ? c.value : c.saved;
+    if (c.node.dataset.hint) area.placeholder = c.node.dataset.hint;
     area.addEventListener('input', () => { if (c.path !== path) return; show(c.node, area.value); typed(c, area.value); });
-    const box = el('dialog', { class: 'r-write' }, el('p', {}, c.node.dataset.label || c.slide.querySelector('h1, h2, h3')?.textContent.trim() || '활동지'), area,
+    const box = el('dialog', { class: 'r-write' }, el('p', {}, c.node.dataset.label || askOf(c.node, c.slide) || c.slide.querySelector('h1, h2, h3')?.textContent.trim() || '활동지'), area,
       el('div', { class: 'r-actions' }, note, el('button', { class: 'r-btn r-primary', type: 'button', onclick: () => box.close() }, '다 썼어요')));
     const timer = setInterval(() => { note.textContent = badge.textContent; if (!c.on || c.path !== path) box.close(); }, 300);
     box.addEventListener('close', () => { clearInterval(timer); if (c.path === path) save(c); box.remove(); });
@@ -136,14 +147,14 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
       e.stops.push(fb.db.onChildAdded(ref, put, lost), fb.db.onChildChanged(ref, put), fb.db.onChildRemoved(ref, (s) => view.note(id, `${path}/${kind}/${s.key}`, null)));
     }
     if (!mine.length) return;
-    for (const c of mine) c.path = path;
+    for (const c of mine) { c.path = path; if (!c.node.getAttribute('aria-label')) c.node.setAttribute('aria-label', c.node.dataset.label || askOf(c.node, slide).slice(0, 120) || '쓰는 칸'); }
     e.stops.push(fb.db.onValue(at(`${path}/blanks`), (s) => {
       const v = s.val() || {};
       for (const c of mine) {
         const had = c.loaded, before = c.saved;
         c.saved = v[c.id] || ''; c.loaded = true;
         // 지금 쓰고 있는 칸은 그대로 두고, 모둠원이 같은 칸을 고쳤을 때만 바꿔요.
-        if (!c.dirty && (document.activeElement !== c.node || (had && c.saved !== before && c.saved !== read(c.node).trim())) && (had || c.saved)) show(c.node, c.saved);
+        if (!c.dirty && (document.activeElement !== c.node || (had && c.saved !== before && c.saved !== read(c.node).trim())) && (had || c.saved)) { show(c.node, c.saved); squeeze(c.node); }
       }
       arm();
     }, lost));
@@ -154,7 +165,8 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
     if (b && !open.has(view.slide)) enter(view.slide, b);
     arm();
   };
-  view.listeners.push(() => { flush(); });
+  // 안 보이는 장에서는 칸 크기를 잴 수 없어서, 장이 열릴 때 다시 맞춰요.
+  view.listeners.push(() => { flush(); for (const c of list) if (c.slide === view.slide) squeeze(c.node); });
   fb.db.onValue(fb.at('.info/connected'), (s) => { online = !!s.val(); if (online) for (const c of list) if (c.failed) save(c); paint(); });
   if (saving) {
     document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
@@ -165,23 +177,31 @@ export function desk(view, { fb, at, board, saves = [], saving = false }) {
 }
 
 // ---------- 나의 통통 과학 주머니 ----------
-export async function pocketList(course, base, G) {
-  const { fb, who } = G, room = `${course.id}/classes/${who.cls}`;
-  const all = (await fb.db.get(fb.at(`${room}/pocket`))).val() || {}, now = Date.now();
-  const lessons = allLessons(course).filter((l) => all[l.id] && l.ready);
-  const parts = await Promise.all(lessons.map(async (l) => {
-    const { slides = {}, until } = all[l.id];
+// 수업한 차시의 활동지와 내가 쓴 정도. 최근에 수업한 차시부터예요. most: 이만큼의 차시만(첫 화면의 '지금 할 일')
+export async function pocketData(course, { fb, who }, opened = {}, most = 99) {
+  const room = `${course.id}/classes/${who.cls}`, all = (await fb.db.get(fb.at(`${room}/pocket`))).val() || {}, now = Date.now();
+  const lessons = allLessons(course).filter((l) => all[l.id] && l.ready).reverse().sort((a, b) => (opened[b.id] || 0) - (opened[a.id] || 0)).slice(0, most);
+  return (await Promise.all(lessons.map(async (l) => {
+    const { slides = {}, until } = all[l.id], shape = JSON.parse(l.info?.sheets || '[]');
     const rows = await Promise.all(Object.entries(slides).sort(([a], [b]) => (a < b ? -1 : 1)).map(async ([id, s]) => {
-      const n = Object.keys((await fb.db.get(fb.at(`${room}/sheets/${l.id}/${id}/${who.num}/blanks`))).val() || {}).length;
-      const open = s.after && !(until <= now);
-      const word = !s.after ? '보기만 · 수업 중에만 써요' : open ? (until ? `쓸 수 있음 · ${untilText(until)}까지` : '쓸 수 있음') : '보기만 · 마감됐어요';
-      return el('li', {}, el('a', { class: 'r-row r-pocket', href: new URL(`lessons/${l.id}.html#${id}`, base).href },
-        el('span', {}, n ? '✓' : '·'), el('strong', {}, s.title, el('small', {}, n ? `${n}칸 썼어요` : '아직 안 썼어요')), el('em', { class: open ? 'on' : '' }, word)));
+      const mine = await fb.db.get(fb.at(`${room}/sheets/${l.id}/${id}/${who.num}`)), cells = shape.find((x) => x.id === id)?.cells;
+      const ticks = (cells || []).filter((c) => c.tick).map((c) => c.id), keys = Object.keys(mine.child('blanks').val() || {});
+      const n = keys.filter((k) => !ticks.includes(k)).length, hand = mine.child('strokes').exists() || mine.child('texts').exists();
+      // total: 글을 쓰는 칸 수(체크 칸은 빼요). 펜으로만 쓰는 활동지는 0, 옛날 자료라 모르면 1
+      return { id, title: s.title, n, hand, ticked: keys.length > n, wrote: keys.length > 0 || hand, total: cells ? cells.length - ticks.length : 1, known: !!cells, open: s.after && !(until <= now), after: s.after };
     }));
-    return rows.length ? el('section', { class: 'r-unit' }, el('h2', {}, l.title), el('ol', {}, ...rows)) : null;
-  }));
-  const found = parts.filter(Boolean);
-  return found.length ? found : [el('p', { class: 'r-empty' }, '아직 활동지가 없어요. 수업에서 활동지를 하면 여기에 모여요.')];
+    return { id: l.id, title: l.title, until: until ? untilText(until) : '', closed: until <= now, rows };
+  }))).filter((l) => l.rows.length);
+}
+export async function pocketList(course, base, G, opened) {
+  const list = await pocketData(course, G, opened);
+  if (!list.length) return [el('p', { class: 'r-empty' }, '아직 활동지가 없어요. 수업에서 활동지를 하면 여기에 모여요.')];
+  return list.map((l) => el('section', { class: 'r-unit' }, el('h2', {}, l.title), el('ol', {}, ...l.rows.map((r) => {
+    const word = !r.after ? '보기만 · 수업 중에만 써요' : r.open ? (l.until ? `쓸 수 있음 · ${l.until}까지` : '쓸 수 있음') : '보기만 · 마감됐어요';
+    const did = r.n ? `${r.known && r.total > r.n ? `${r.total}칸 가운데 ` : ''}${r.n}칸 썼어요` : r.hand ? '펜으로 썼어요' : r.ticked ? '체크했어요' : r.total ? '아직 안 썼어요' : '쓰는 칸이 없는 활동이에요';
+    return el('li', {}, el('a', { class: 'r-row r-pocket', href: new URL(`lessons/${l.id}.html#${r.id}`, base).href },
+      el('span', {}, r.wrote ? '✓' : '·'), el('strong', {}, r.title, el('small', {}, did)), el('em', { class: r.open ? 'on' : '' }, word)));
+  }))));
 }
 
 // ---------- 차시 파일에서 활동지 찾기(교사 화면) ----------
@@ -189,13 +209,88 @@ export const sheetsOf = (doc) => [...doc.querySelectorAll('section.slide[data-ty
   id: s.dataset.id,
   title: (s.querySelector('h1, h2, h3')?.textContent || '활동지').replace(/\s+/g, ' ').trim().slice(0, 200),
   after: s.dataset.after === 'true',
-  cells: cells(s).map((n, i) => ({ id: n.dataset.blank, tick: tick(n), label: n.dataset.label || n.getAttribute('aria-label') || `${i + 1}번째 칸${n.dataset.hint ? ` (${n.dataset.hint})` : ''}` })),
+  cells: labels(s, cells(s)),
 }));
+// 칸 이름: 자료에 적혀 있으면(data-label) 그대로, 없으면 칸 바로 앞의 질문이나 표의 제목 칸에서 찾아요. 그래도 없으면 '3번째 칸'이에요.
+const holes = (n) => [n, ...n.querySelectorAll('[data-blank]')].some((x) => x.dataset?.blank && !tick(x)); // 학생이 글을 쓰는 칸이 들어 있는지
+const plainText = (n, any = false) => {
+  if (!n || n.matches('.ex, [data-step], script, style, template, svg, [hidden]') || holes(n)) return '';
+  const c = n.cloneNode(true);
+  for (const x of c.querySelectorAll('.num, .chk, .ex, [data-step], script, style, template, svg, button, [hidden]')) x.remove();
+  for (const x of c.querySelectorAll('br, p, li, div, td, th')) x.before(' ');
+  const t = c.textContent.replace(/[☐☑✔]/g, ' ').replace(/\s+/g, ' ').trim();
+  return any || /[가-힣A-Za-z]/.test(t) ? t : '';
+};
+const joinUp = (list) => list.filter((x, i, a) => x && a.indexOf(x) === i).join(' · ');
+// 표를 칸이 합쳐진 것까지 풀어서 [줄][자리] = 칸 으로 만들어요.
+const grid = (table) => {
+  const g = [];
+  [...table.rows].forEach((r, y) => { let x = 0; for (const c of r.cells) { while (g[y]?.[x]) x++; for (let dy = 0; dy < c.rowSpan; dy++) for (let dx = 0; dx < c.colSpan; dx++) (g[y + dy] ??= [])[x + dx] = c; x += c.colSpan; } });
+  return g;
+};
+const columns = (v) => v.replace(/repeat\((\d+),\s*([^()]*(?:\([^()]*\)[^()]*)*)\)/g, (_, n, x) => Array(Number(n)).fill(x.trim()).join(' ')).replace(/\([^()]*\)/g, '').trim().split(/\s+/).length;
+export function askOf(node, slide) {
+  const cell = node.closest('td, th'), table = cell?.closest('table');
+  if (table && slide.contains(table)) {
+    // 표: 그 줄에서 앞에 있는 제목 칸들과, 그 세로줄 맨 위의 제목 칸
+    const g = grid(table), y = cell.parentElement.rowIndex, x = g[y].indexOf(cell);
+    const side = joinUp(g[y].slice(0, x).map((c) => plainText(c))).replaceAll(' · ', ' ');
+    let over = '';
+    for (let r = 0; r < y && !over; r++) { const c = g[r][x], t = c && plainText(c, true); if (t) over = /[가-힣A-Za-z]/.test(t) ? t : joinUp([plainText(g[r][0]), t]).replace(' · ', ' '); }
+    const found = joinUp([side, over, plainTextAround(node, cell)]);
+    if (found) return found;
+  }
+  // 바둑판처럼 놓은 칸(grid): 첫 줄이 모두 제목이면 표처럼 읽어요.
+  for (let n = node; n !== slide && n.parentElement; n = n.parentElement) {
+    const box = n.parentElement, cols = box.style?.gridTemplateColumns && columns(box.style.gridTemplateColumns);
+    if (!(cols > 1)) continue;
+    const kids = [...box.children].filter((c) => !c.matches('.ex, script, style, template')), at = kids.indexOf(n), heads = kids.slice(0, cols).map((c) => plainText(c));
+    if (at < cols || heads.some((t, i) => !t && i)) break;
+    const side = at % cols ? plainText(kids[at - (at % cols)]) : '';
+    return joinUp([side, heads[at % cols]]) || plainTextAround(node, slide);
+  }
+  return plainTextAround(node, slide);
+}
+// 칸의 앞쪽 형제에서 가장 가까운 글을 찾고, 없으면 한 단계씩 밖으로 나가며 찾아요.
+function plainTextAround(node, edge) {
+  for (let n = node; n && n !== edge; n = n.parentElement) {
+    for (let p = n.previousSibling; p; p = p.previousSibling) {
+      if (p.nodeType === 3) { const t = p.textContent.replace(/\s+/g, ' ').trim(); if (/[가-힣A-Za-z]/.test(t)) return t; continue; }
+      if (p.nodeType !== 1 || p.matches('.hd, header, h1')) continue;
+      const t = plainText(p);
+      if (t) return t;
+    }
+  }
+  return '';
+}
+function labels(slide, list) {
+  // 앞에 긴 보기 글이 있는 칸은, 칸에 적힌 도움말(data-hint)이 더 알아보기 쉬워요.
+  const brief = (n) => { const t = askOf(n, slide); return t.length > 90 ? n.dataset.hint || `${t.slice(0, 80)}…` : t; };
+  const asks = list.map((n) => n.dataset.label || (tick(n) ? n.getAttribute('aria-label') : '') || brief(n) || n.getAttribute('aria-label') || '');
+  return list.map((n, i) => {
+    let label = asks[i];
+    const same = asks.filter((x) => x === label).length > 1;
+    if (!label) label = `${i + 1}번째 칸${n.dataset.hint ? ` (${n.dataset.hint})` : ''}`;
+    else if (same) label += n.dataset.hint && n.dataset.hint !== label ? ` (${n.dataset.hint})` : ` (${asks.slice(0, i + 1).filter((x) => x === asks[i]).length})`;
+    return { id: n.dataset.blank, tick: tick(n), label };
+  });
+}
 const read1 = new Map();
 // 올린 자료는 올릴 때 적어 둔 활동지 목록(shelf)을 써서, 자료 전체를 다시 받지 않아요.
-export async function lessonSheets(base, id, course) {
+// 예전에 올려서 질문 없이 '3번째 칸'으로만 적힌 자료는, 자료를 한 번 읽어 질문을 찾아요(fb를 준 교사 화면에서만).
+export async function lessonSheets(base, id, course, fb) {
   const l = course && allLessons(course).find((x) => x.id === id);
-  if (l?.info) return JSON.parse(l.info.sheets || '[]');
+  if (l?.info) {
+    const list = JSON.parse(l.info.sheets || '[]'), key = `${id}|${l.info.at}`;
+    if (!fb || !list.some((s) => s.cells.some((c) => /^\d+번째 칸/.test(c.label)))) return list;
+    if (!read1.has(key)) {
+      read1.set(key, import('./material.js').then((m) => m.readMaterial(fb, course, id)).then((html) => {
+        const now = new Map(sheetsOf(new DOMParser().parseFromString(html || '', 'text/html')).flatMap((s) => s.cells.map((c) => [`${s.id}|${c.id}`, c.label])));
+        return list.map((s) => ({ ...s, cells: s.cells.map((c) => ({ ...c, label: now.get(`${s.id}|${c.id}`) || c.label })) }));
+      }).catch((e) => { console.warn(e); read1.delete(key); return list; }));
+    }
+    return read1.get(key);
+  }
   if (l && !l.ready) return [];
   if (!read1.has(id)) {
     read1.set(id, (async () => {
